@@ -65,7 +65,7 @@ p{min-height:2.8em;font-size:15px;font-weight:500}
  form.onsubmit=e=>{e.preventDefault();status.textContent='';unlock()};
  let saved;
  try{saved=sessionStorage.getItem(slot)}catch{}
- if(saved)unlock(saved);
+ if(saved)document.addEventListener('DOMContentLoaded',()=>unlock(saved),{once:true});
 })();
 </script>
 </html>
