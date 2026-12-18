@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#253d60">
+<meta name="referrer" content="no-referrer">
+
+<title>The Algarve · A family travel guide to Portugal</title>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&amp;family=Source+Serif+4:wght@300;400;500;600&amp;display=swap">
+<style>*{box-sizing:border-box} :root{--blue:#253d60;--sea:#366179;--gold:#cb8c61;--ink:#29394a;--muted:#5d6870;--edge:#e3ded5;--sand:#faf7f1;--wash:#eff5f6;--display:"Cormorant Garamond",Georgia,serif;--grad:linear-gradient(132deg,#243958,#385a7e 39%,#796e72 74%,#b77d60)}
+body{margin:0;color:#383c40;font:400 16px/1.65 "Source Serif 4",Georgia,serif;background:#fff}a{color:#2d6279;text-decoration-color:#9ab5be;text-underline-offset:4px}a:hover{color:#994522}button,select,input{color:inherit;font:inherit}button,select{cursor:pointer}button{background:none;border:0;padding:0}button:hover{color:#985131}a,button,select,input{touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #da9242;outline-offset:2px}.skip{position:absolute;left:-2000px}.skip:focus{left:8px;top:8px;background:white;padding:10px;z-index:10}
+header,nav{background:var(--grad);color:white;text-align:center}header{padding:clamp(55px,6.2vw,102px) 14px 37px}header p{font-weight:300;margin:8px 0 0;color:#f4f3f0;font-size:15px}header p+p{font-size:14px;color:#e5e6e9}h1,h2,h3,h4{font:400 2.25rem/1.12 var(--display);color:var(--ink);margin:0}h1{font-size:clamp(52px,5.2vw,74px);font-weight:300;color:white;margin:12px 0 0}h1 i{font-weight:300}.rule{width:52px;height:1px;display:block;background:#cd9779;margin:20px auto}.eyebrow,.tag,nav button,.action,.badge,.marker,summary{font-size:12px;letter-spacing:.15em;text-transform:uppercase;font-weight:500}.eyebrow{letter-spacing:.3em;color:#f4eee5;font-size:11.5px}.tag{color:#89532f;display:block;margin-bottom:9px}
+nav{position:sticky;top:0;z-index:5;box-shadow:0 1px 4px #0001}#tabs{display:flex;justify-content:center;gap:6px;padding:0 10px 6px}nav button{color:white;text-decoration:none;display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;border-bottom:2px solid transparent;letter-spacing:.12em;font-size:12.5px}nav button[aria-pressed=true],nav button:hover{color:white;border-color:#efb283;background:#ffffff09}
+#content{scroll-margin-top:58px;outline:none}figure{margin:0;position:relative;overflow:hidden;background:#344e69}img{display:block;width:100%;height:100%;object-fit:cover}img[data-img=Ponte]{object-position:50% 58%}img[data-img=PraiaBarril]{object-position:50% 58%}img[data-img=Flamingos]{object-position:50% 53%}.hero{height:clamp(310px,32vw,490px)}.hero:after,.wide:after{position:absolute;inset:0;content:"";background:linear-gradient(180deg,transparent 27%,#0a203454 64%,#0b2036de)}figcaption{position:absolute;z-index:1;bottom:10%;left:max(4%,(100% - 1180px)/2);max-width:90%;color:white}figcaption h2{font-size:clamp(42px,4vw,60px);color:white;font-weight:300;margin:4px 0 6px}figcaption p{margin:0;font-weight:300;letter-spacing:.02em}.hero .eyebrow,.wide .eyebrow{color:white}
+.wrap{width:min(1050px,90%);margin:auto;padding:48px 0}.intro{text-align:center;max-width:740px;margin:0 auto 30px}.intro p,.lead{font-size:18px;font-weight:300;color:#455463;margin:14px auto 24px;line-height:1.7}.actions,.chips{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.action,.chips button{border:1px solid #b2c3c9;border-radius:3px;display:inline-flex;min-height:45px;align-items:center;justify-content:center;line-height:1.35;padding:9px 17px;text-decoration:none;color:var(--blue);background:white}.action{font-size:11px;letter-spacing:.12em}.primary,.chips [aria-pressed=true],.action:hover{background:var(--blue);border-color:var(--blue);color:white}.primary:hover{background:var(--sea)}.chips button{font-size:14px;min-height:42px;padding:8px 15px}
+.section{margin-top:46px}.section>h3,.listcol>h3,.sub{display:flex;align-items:center;gap:18px;margin-bottom:20px;font-size:30px}.section>h3:after,.listcol h3:after,.sub:after{content:"";height:1px;background:var(--edge);flex:1}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}.card{border:1px solid var(--edge);background:white;overflow:hidden}.card figure{height:clamp(200px,20vw,290px)}.pad{padding:24px 27px}.card h3,.card h4{font-size:30px}.card p{margin:10px 0 16px}.more,.small{font-size:14px}.more{font-weight:500}.soft{background:var(--sand);border-left:3px solid var(--gold);padding:19px 23px}.soft p,.notes p{margin:6px 0}.small{color:var(--muted)}select,input{width:100%;padding:8px 10px;border:1px solid #b2c3c9;background:white;border-radius:3px;color:var(--blue);font-size:16px;min-height:46px;text-overflow:ellipsis}
+.wide{height:clamp(215px,21vw,340px)}.wide h2{font-size:clamp(36px,3.6vw,50px)}.day .wrap{padding-top:20px}.notes{background:var(--wash);padding:18px 24px;margin:16px 0 27px}.notes p+p{border-top:1px solid #d6e2e3;padding-top:8px;margin-top:8px}.badge{font-size:10px;letter-spacing:.1em;color:#286352;display:inline-block;background:#e1f0e8;padding:2px 6px;margin-right:7px;vertical-align:2px}.warn,.warn a{color:#8b3718}.warn .badge{color:#8b3718;background:#f9e6d4}.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px}.listcol p{margin:0 0 19px}.listcol strong{font-weight:600;color:var(--ink)}.listcol strong a{color:var(--sea)}.night{border-block:1px solid var(--edge);margin:18px 0 24px;padding:18px 0;display:flex;align-items:center;justify-content:space-between;gap:14px}.night h4{font-size:25px}.night p{margin:4px 0}.overnight{display:flex;flex-wrap:wrap;gap:6px 20px}.hotel .actions{justify-content:start}.hotel .pad{background:var(--sand);height:100%}.hotel h3 a{text-decoration:none;color:var(--ink)}.hotel .tag{margin-bottom:12px}
+.maphead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}.atlas{display:grid;grid-template-columns:1.04fr 1fr;gap:30px;align-items:start}.mapview{position:relative;aspect-ratio:440/350;overflow:hidden;background:#c7e0e4;border:1px solid #c3d4d0}.mapview svg{width:100%;height:100%;display:block}.marker{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;font-size:13px;letter-spacing:0;text-transform:none;min-height:46px;line-height:1.25;color:var(--blue);white-space:nowrap}.marker b{display:grid;place-items:center;font:500 14px Georgia;background:var(--blue);color:white;border:2px solid white;width:30px;height:30px;border-radius:50%;box-shadow:0 2px 5px #132e4e40}.marker span{background:#fffef7f5;padding:3px 6px;border-radius:2px;box-shadow:0 1px 5px #132e4e20}.marker[aria-pressed=true] b,.marker:hover b{background:#a04e2c}.marker[aria-pressed=true] span{background:#a04e2c;color:white}.marker[aria-pressed=true]{z-index:2}.mapaside{position:sticky;top:85px}.mapaside p{margin:8px 0 12px}.filter{display:flex;gap:10px;margin-bottom:12px}.filter select{width:106px;flex-shrink:0}.result{border-bottom:1px solid var(--edge);padding:15px 0}.result h4{font-size:24px}.result p{font-size:15px;margin:6px 0}.result .tag{font-size:10px;margin:0 0 5px}.result a{font-size:14px;display:inline-block;padding:5px 0}.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.link{color:var(--sea);text-decoration:underline;text-underline-offset:4px;min-height:42px}.line .link{font-size:14px}.maptools{display:flex;gap:16px;flex-wrap:wrap}.maptools a{font-size:14px}.compact{padding-top:30px}.route{background:var(--wash);padding:25px;margin:20px 0}.route h3{font-size:28px}.route p{margin:6px 0 0}.route+.route{margin-top:10px}
+footer{margin-top:24px;background:#f4f2ed;text-align:center;padding:35px 18px max(35px,env(safe-area-inset-bottom));font-size:14px;color:#52616b}footer p{margin:10px 0}footer .actions{align-items:center;gap:10px 20px}summary{cursor:pointer;padding:12px 0;font-size:11px}footer details{max-width:680px;margin:7px auto}footer details p{font-size:13px}.printing{display:none}
+@media(max-width:790px){.grid,.columns,.atlas{grid-template-columns:1fr;gap:20px}.listcol>h3{margin-bottom:13px}.listcol p:last-child{margin-bottom:0}.mapaside{position:static}.night{align-items:flex-start;flex-direction:column}.night .actions{justify-content:start}nav button{padding:0 12px}header{padding:50px 12px 26px}.wrap{padding:30px 0}.section{margin-top:32px}.card figure{height:245px}.intro p,.lead{font-size:17px}.intro h2,h2{font-size:33px}.hero{height:340px}.hero figcaption,.wide figcaption{left:5%;bottom:8%}.mapview{max-width:520px;margin:auto}}
+@media(max-width:570px){#tabs{gap:0;padding:0 4px 4px;justify-content:space-evenly}nav button{font-size:10.5px;letter-spacing:.065em;min-height:48px;padding:0 5px}#content{scroll-margin-top:52px}.hero{height:315px}.wide{height:221px}.wide h2{font-size:33px}.wide p,.hero p{font-size:15px;line-height:1.45}header p{font-size:14px}header p+p{font-size:13px}.eyebrow{font-size:10.5px;letter-spacing:.22em}.notes,.soft,.pad,.route{padding:17px}.card figure{height:205px}.actions{gap:8px}.action{padding:9px 12px;font-size:10.5px}.wrap{width:91%}.marker{font-size:12px}.marker b{height:27px;width:27px}.maphead{justify-content:center}.maphead h2{width:100%;text-align:center}.chips button{font-size:14px;padding:7px 11px}.section>h3{font-size:27px}.sub{font-size:25px}.small{font-size:14px}.line{gap:4px}.mapaside p{font-size:13px}}
+@media(max-width:365px){nav button{font-size:9px;padding:0 3px}.marker{font-size:11px}.wide h2{font-size:30px}.marker span{padding:3px}.marker b{height:24px;width:24px}}
+@page{margin:13mm;size:auto}
+@media print{body{font:10.5pt/1.35 Georgia;color:black}header,nav,main,footer,.skip,.action,.actions,.printing figure img{display:none!important}.printing{display:block}.printing article{break-after:page}.printing article:last-child{break-after:auto}.printing .wrap{width:100%;padding:5px 0}.printing figure{background:white;height:auto;overflow:visible}.printing figcaption{position:static;color:#333;max-width:none}.printing .eyebrow,.printing h2,.printing h3{color:#172e4a}.printing figure:after{display:none}.printing h2{font-size:23pt}.printing .notes{padding:8px 0;margin:5px 0}.printing .columns{display:block}.printing .listcol{margin:12px 0;break-inside:avoid}.printing .listcol p{margin:5px 0}.printing .listcol h3{font-size:16pt;margin:4px 0}.printing .night{padding:6px 0;display:block}.printing a{color:inherit;text-decoration:none}.printing .night h4{font-size:15pt}.printing .small{font-size:10pt}.printing .badge{font-size:8pt}.printing .soft{padding:6px 10px}.printing .notes p+p{margin-top:4px;padding-top:4px}}
+.meal{display:grid;grid-template-columns:126px 1fr;gap:12px;border-bottom:1px solid var(--edge);padding:12px 0}.meal p{margin:0}.meal>b{font-weight:400}.filter input{min-width:0}.mapaside,.atlas>section,.listcol,.card{min-width:0;overflow-wrap:anywhere}
+@media(max-width:570px){.meal{grid-template-columns:1fr;gap:4px}.meal>b{font-size:14px}.day .notes{font-size:15px}.maptools a{padding:6px 0}nav button{white-space:nowrap}#tabs{gap:0}header p+p{line-height:1.55}}
+@media(max-width:390px){nav button{font-size:10px;letter-spacing:.025em;padding-inline:3px}}
+@media(max-width:345px){nav button{font-size:9px;padding-inline:2px}}
+/* The overview and the expanded details share the same scroll position. */
+header{position:relative;isolation:isolate;overflow:hidden;padding:52px 16px 37px}
+.cover{position:absolute;inset:0;z-index:-1;opacity:.32;mask-image:linear-gradient(180deg,black 25%,#000a 70%,transparent)}
+.cover img{object-position:50% 57%}
+header .eyebrow,header p,header h1{color:#fff;text-shadow:0 1px 6px #162d4955}
+header .rule{margin:15px auto}
+nav button{font-size:13px;letter-spacing:.13em;text-transform:uppercase;color:white;min-width:115px}
+nav button[aria-pressed=true]{border-bottom:2px solid #efb283}
+nav button:hover{color:white}
+.schedule{max-width:930px;padding-top:10px}
+.toolrow,.utilities,.further{display:flex;gap:24px;align-items:center}
+.toolrow{justify-content:space-between;min-height:54px}
+.utilities>*,.further>*,.fold,.drawer-head button{color:var(--sea);display:inline-flex;align-items:center;font-size:15px;min-height:44px;line-height:1.3}
+.utilities>*,.further button,.fold{text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:#9ab5be;text-underline-offset:4px}
+.utilities button,.further button,.fold{padding:0}
+.further{justify-content:center;margin-top:20px;flex-wrap:wrap;gap:4px 23px}
+#count-days{color:var(--muted);font-size:14px;white-space:nowrap}
+.entry{border-top:1px solid var(--edge);scroll-margin-top:62px;padding:7px 0 17px;overflow-anchor:none}
+.entry[hidden]{display:none}
+.entry:last-child{border-bottom:1px solid var(--edge)}
+.disclose{width:100%;display:grid;grid-template-columns:140px 1fr 36px;gap:10px;align-items:center;text-align:left;line-height:1.18;color:var(--ink);min-height:54px}
+.disclose time,.outing{font:500 16px/1.25 "Source Serif 4",Georgia,serif;color:#8e532e;white-space:nowrap}
+.headline{font:500 29px/1.18 var(--display)}
+.current .disclose time:after{content:"Today";display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.chevron{border:solid var(--sea);border-width:0 1.5px 1.5px 0;width:11px;height:11px;justify-self:center;transform:translateY(-3px) rotate(45deg);transition:transform .24s}
+.expanded .chevron{transform:translateY(3px) rotate(225deg)}
+.quick{margin:0;display:grid;gap:2px;line-height:1.55;font-size:15.5px}
+.quick-line{display:grid;grid-template-columns:140px 1fr;gap:10px}
+.quick dt{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:500;color:var(--muted);padding-top:5px}
+.quick dd{margin:0;min-width:0}
+.quick a{display:inline-block;vertical-align:middle;max-width:100%;text-decoration-color:#b5cbce;text-decoration-thickness:1px;line-height:1.4;padding:3px 0}
+.quick .sep{color:#b28e73;white-space:pre;vertical-align:middle;padding:0 4px}
+.slide{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .32s ease,visibility 0s .32s}
+.slide-inner{min-height:0;overflow:hidden}
+.expanded .slide{grid-template-rows:1fr;visibility:visible;transition-delay:0s}
+.slide article{margin-top:20px}
+.slide .day .wrap{width:100%;padding-bottom:0}
+.slide .columns{gap:22px}
+.fold{margin:6px auto 0;display:flex}
+body:has(dialog[open]){overflow:hidden}
+dialog{padding:0;max-width:none;width:min(1140px,96vw);max-height:90vh;max-height:90dvh;color:inherit;background:white;border:0;border-radius:7px;overscroll-behavior:contain}
+dialog::backdrop{background:#142a43a8}
+.drawer-head{position:sticky;z-index:4;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;background:white;padding:6px 5%;border-bottom:1px solid var(--edge)}
+.drawer-head h2{font-size:26px}
+.drawer-head button{white-space:nowrap}
+dialog .mapaside{top:70px}
+dialog .hero{height:260px}
+dialog .wrap{padding-top:24px}
+@media(max-width:790px){
+ .disclose,.quick-line{grid-template-columns:112px 1fr;gap:8px}
+ .disclose{grid-template-columns:112px 1fr 22px}
+ .quick{font-size:15px}
+ nav button{min-width:unset;flex:1;max-width:130px;font-size:12px;padding:0 8px}
+ .schedule{width:92%}
+}
+@media(max-width:570px){
+ header{padding:32px 8px 23px}
+ header h1{font-size:47px;margin-top:7px}
+ header .rule{margin:11px auto}
+ header p{margin-top:6px}
+ header p+p{font-size:12px}
+ nav button{font-size:11px;letter-spacing:.08em;min-height:46px;padding:0 3px}
+ .entry{scroll-margin-top:54px;padding:4px 0 13px}
+ .toolrow,.utilities{gap:15px}
+ .toolrow{min-height:48px}
+ .utilities>*,.further>*,#count-days{font-size:13.5px}
+ .schedule{padding-top:0}
+ .disclose{grid-template-columns:89px 1fr 21px;gap:5px;min-height:49px}
+ .disclose time,.outing{font-size:13px}
+ .headline{font-size:clamp(19px,5.65vw,24px);letter-spacing:-.015em}
+ .quick-line{grid-template-columns:35px 1fr;gap:6px}
+ .quick dt{padding-top:7px;font-size:10px}
+ .quick{font-size:14px;gap:0}
+ .quick a{padding:5px 0}
+ .quick .sep{padding:0 1px}
+ .drawer-head h2{font-size:22px}
+ .drawer-head{padding:5px 4%}
+ dialog{width:100%;margin:auto 0 0;border-radius:10px 10px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ .slide .wide{height:200px}
+ .slide .wide h2{font-size:30px}
+ .slide .wide .eyebrow{font-size:10px}
+ .slide .day .wrap{padding-top:15px}
+}
+@media(max-width:370px){
+ .disclose{grid-template-columns:80px 1fr 18px;gap:3px}
+ .disclose time{font-size:12px}
+ .headline{font-size:18px}
+ nav button{font-size:10px;letter-spacing:.04em}
+ .utilities{gap:11px}
+ .toolrow{gap:6px}
+ .utilities>*,#count-days{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){.slide,.chevron{transition:none}}
+@media print{dialog,dialog::backdrop{display:none!important}}
+</style></head>
+<body>
+<a class="skip" href="#content">Skip to guide</a>
+<header><div class="eyebrow">Portugal · A family travel guide</div><h1>The <i>Algarve</i></h1><span class="rule"></span>
+<p id="when"></p><p id="route"></p></header>
+<nav aria-label="Filter itinerary"><div id="tabs"></div></nav>
+<main id="content" tabindex="-1"></main>
+<dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-head"><h2 id="drawer-title"></h2><button type="button" data-close>Close ×</button></div><div id="drawer-body"></div></dialog>
+<footer></footer>
+<noscript>Please enable JavaScript to browse the itinerary and map.</noscript>
+<script type="application/json" id="data">{"zones": ["Alagoa", "Castle hill", "Gilão", "Barril", "Ilha", "Old town", "Marina", "Fort & beach", "Meia Praia", "Piedade"], "photos": {"Ponta": ["Ponta da Piedade, Lagos", "Ponta_da_Piedade_Lagos.jpg", "Wolny", "by-sa/4.0"], "Ponte": ["The old bridge over the Gilão", "Ponte_romana_Tavira.jpg", "David Rafael Viegas Pereira", "by-sa/4.0"], "Tavira": ["The gate to Tavira Castle", "Tavira_Castelo1.jpg", "Marc Ryckaert (MJJR)", "by/2.5"], "PraiaBarril": ["The Anchor Cemetery at Barril", "PraiaBarril.JPG", "BiiJii", "by-sa/3.0"], "Flamingos": ["Flamingos over Ria Formosa", "Flamingos_Ria_Formosa.jpg", "Micael Simão", "by-sa/4.0"], "Old": ["A street corner in Lagos", "Old_Town_Lagos%2C_Portugal_%2852270110616%29.jpg", "Andrew Milligan sumo", "by/2.0"]}, "resources": {"Titus Boat Tours": "https://titusboattours.pt/en/passeios.html", "Winter timetable": "https://www.silnido.com/_files/ugd/6fb640_320ee95e9835497f862a280223696293.pdf", "Tavira Tourist Train": "https://delgaturis.com/city-tours/tavira-city-tour/", "Praia do Barril": "https://www.pedrasdelrei.com/en/praia-do-barril/", "Grotto boat": "https://www.algarvegrottotrips.com/tours/grotto-coastal-trip-lagos/", "ARTURb mural hunt": "https://www.cm-lagos.pt/images/site/cliente/AF_LAGOS_ARTE_URBANA_FR_ESP.pdf#page=2", "Lagos science center": "https://lagos.cienciaviva.pt/contactos", "Lagos Museum": "https://museu.cm-lagos.pt/visitar/", "Ciência Viva Tavira": "https://tavira.cienciaviva.pt/contactos", "Lighthouse boardwalk": "https://cm-lagos.pt/en/descobrir-lagos/lazer-e-entretenimento/rotas-e-percursos"}, "places": {"1": ["O Tonel", "Eat", "Rua Dr. Augusto da Silva Carvalho 6, Tavira, Portugal", "Portuguese seafood in a small dining room on the north bank.", 0, "https://www.google.com/maps/search/?api=1&query=Rua%20Dr.%20Augusto%20da%20Silva%20Carvalho%206%2C%20Tavira%2C%20Portugal"], "2": ["37 Casa de Pasto", "Eat", "Rua da Liberdade 37, Tavira, Portugal", "Cross the old bridge for seasonal Portuguese cooking on Rua da Liberdade.", 1, "https://www.google.com/maps/search/?api=1&query=Rua%20da%20Liberdade%2037%2C%20Tavira%2C%20Portugal"], "4": ["La Dolce Vita", "Eat", "Praça Dr. António Padinha 14, Tavira, Portugal", "Wood-fired pizza on the square, with a children’s menu.", 0, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Dr.%20Ant%C3%B3nio%20Padinha%2014%2C%20Tavira%2C%20Portugal"], "5": ["Padaria Porta Nova", "Eat", "Rua dos Namarrais 16, Tavira, Portugal", "Ask for a folhado de Tavira and share it while the pastry is still crisp.", 0, "https://www.google.com/maps/search/?api=1&query=Rua%20dos%20Namarrais%2016%2C%20Tavira%2C%20Portugal"], "6": ["Belém Brunch", "Eat", "Praça da República 11, Tavira, Portugal", "Pancakes, fruit bowls and bagels below the castle.", 1, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20da%20Rep%C3%BAblica%2011%2C%20Tavira%2C%20Portugal"], "7": ["Restaurante Avenida", "Eat", "Centro Comercial Gilão, Avenida Dr. Mateus Teixeira de Azevedo, Tavira, Portugal", "Share a pan of seafood rice in Centro Comercial Gilão.", 1, "https://www.google.com/maps/search/?api=1&query=Centro%20Comercial%20Gil%C3%A3o%2C%20Avenida%20Dr.%20Mateus%20Teixeira%20de%20Azevedo%2C%20Tavira%2C%20Portugal"], "8": ["Pastelaria Tavirense", "Eat", "Travessa Dom Brites 12, Tavira, Portugal", "A stop for an almond sweet on the south bank.", 1, "https://www.google.com/maps/search/?api=1&query=Travessa%20Dom%20Brites%2012%2C%20Tavira%2C%20Portugal"], "9": ["Scoopit Food Atelier", "Eat", "Praça Dr. António Padinha 45, Tavira, Portugal", "Light lunches and ice cream by the garden.", 0, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Dr.%20Ant%C3%B3nio%20Padinha%2045%2C%20Tavira%2C%20Portugal"], "10": ["Jardim da Alagoa · Praça Dr. António Padinha", "Do", "Jardim da Alagoa, Tavira, Portugal", "Start the walk through Além da Ponte in this shady square.", 0, "https://www.google.com/maps/search/?api=1&query=Jardim%20da%20Alagoa%2C%20Tavira%2C%20Portugal"], "11": ["Ponte Antiga · Ponte Romana", "See", "Ponte Romana de Tavira, Tavira, Portugal", "Count the arches from the bank and look for shorebirds at low tide.", 2, "https://www.google.com/maps/search/?api=1&query=Ponte%20Romana%20de%20Tavira%2C%20Tavira%2C%20Portugal"], "12": ["Praça da República", "See", "Praça da República, Tavira, Portugal", "A broad square between the bridge and the lanes up to the castle.", 1, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20da%20Rep%C3%BAblica%2C%20Tavira%2C%20Portugal"], "13": ["Jardim do Coreto · Riverside gardens", "Do", "Jardim do Coreto, Tavira, Portugal", "A bandstand, benches and room for a short run beside the river.", 2, "https://www.google.com/maps/search/?api=1&query=Jardim%20do%20Coreto%2C%20Tavira%2C%20Portugal"], "14": ["Mercado da Ribeira", "See", "Mercado da Ribeira, Tavira, Portugal", "Look for the ironwork and follow the waterfront arcades.", 2, "https://www.google.com/maps/search/?api=1&query=Mercado%20da%20Ribeira%2C%20Tavira%2C%20Portugal"], "15": ["Mercado Municipal de Tavira", "Do", "Mercado Municipal de Tavira, Tavira, Portugal", "Buy winter oranges for a picnic before climbing to the castle.", 2, "https://www.google.com/maps/search/?api=1&query=Mercado%20Municipal%20de%20Tavira%2C%20Tavira%2C%20Portugal"], "16": ["Castelo de Tavira", "Do", "Castelo de Tavira, Tavira, Portugal", "Allow half an hour for the walled garden and a view over the rooftops.", 1, "https://www.google.com/maps/search/?api=1&query=Castelo%20de%20Tavira%2C%20Tavira%2C%20Portugal"], "17": ["Santa Maria do Castelo", "See", "Igreja de Santa Maria do Castelo, Tavira, Portugal", "Find the clock tower beside the castle garden.", 1, "https://www.google.com/maps/search/?api=1&query=Igreja%20de%20Santa%20Maria%20do%20Castelo%2C%20Tavira%2C%20Portugal"], "18": ["Casa André Pilarte", "See", "Rua Amália Rodrigues 11, Tavira, Portugal", "Look for a miniature Nativity during the holiday season.", 1, "https://www.google.com/maps/search/?api=1&query=Rua%20Am%C3%A1lia%20Rodrigues%2011%2C%20Tavira%2C%20Portugal"], "19": ["Centro Ciência Viva de Tavira", "Do", "Centro Ciência Viva de Tavira, Tavira, Portugal", "Indoor experiments in a former convent make a good rainy afternoon.", 0, "https://www.google.com/maps/search/?api=1&query=Centro%20Ci%C3%AAncia%20Viva%20de%20Tavira%2C%20Tavira%2C%20Portugal"], "20": ["Igreja de São Paulo", "See", "Igreja de São Paulo, Tavira, Portugal", "Look for the church of Nossa Senhora da Ajuda beside the garden.", 0, "https://www.google.com/maps/search/?api=1&query=Igreja%20de%20S%C3%A3o%20Paulo%2C%20Tavira%2C%20Portugal"], "21": ["Igreja do Carmo", "See", "Igreja do Carmo, Tavira, Portugal", "A whitewashed façade near the science center.", 0, "https://www.google.com/maps/search/?api=1&query=Igreja%20do%20Carmo%2C%20Tavira%2C%20Portugal"], "22": ["Ermida de São Brás", "See", "Ermida de São Brás, Tavira, Portugal", "A little chapel that makes a natural turnaround for a neighborhood walk.", 0, "https://www.google.com/maps/search/?api=1&query=Ermida%20de%20S%C3%A3o%20Br%C3%A1s%2C%20Tavira%2C%20Portugal"], "23": ["Alto de Santa Ana", "Do", "Ermida de Santa Ana, Tavira, Portugal", "Take the old steps up for a different angle on the river.", 0, "https://www.google.com/maps/search/?api=1&query=Ermida%20de%20Santa%20Ana%2C%20Tavira%2C%20Portugal"], "24": ["Titus Boat Tours · Town pier", "Do", "TITUS Boat Tours & AquaTáxi, Rua José Pires Padinha, Tavira, Portugal", "Ask for the Flamingo Route through the Ria Formosa channels. Sightings vary with tide and season.", 2, "https://www.google.com/maps/search/?api=1&query=TITUS%20Boat%20Tours%20%26%20AquaT%C3%A1xi%2C%20Rua%20Jos%C3%A9%20Pires%20Padinha%2C%20Tavira%2C%20Portugal"], "25": ["Rua dos Pelames", "Do", "Rua dos Pelames, Tavira, Portugal", "Follow the upstream bank for a quiet walk away from the squares.", 2, "https://www.google.com/maps/search/?api=1&query=Rua%20dos%20Pelames%2C%20Tavira%2C%20Portugal"], "26": ["Arraial Ferreira Neto", "See", "Hotel Vila Galé Albacora, Quatro Águas, Tavira, Portugal", "Look for the former tuna settlement from the water.", 4, "https://www.google.com/maps/search/?api=1&query=Hotel%20Vila%20Gal%C3%A9%20Albacora%2C%20Quatro%20%C3%81guas%2C%20Tavira%2C%20Portugal"], "29": ["Abrigo", "Eat", "Restaurante Abrigo, Largo Marquês de Pombal, Lagos, Portugal", "Try the cataplana, a seafood stew served in a hinged copper pan.", 5, "https://www.google.com/maps/search/?api=1&query=Restaurante%20Abrigo%2C%20Largo%20Marqu%C3%AAs%20de%20Pombal%2C%20Lagos%2C%20Portugal"], "30": ["Pizzaria Favorita", "Eat", "Pizzaria Favorita, R. Dom Vasco da Gama 12A Lj 10B, 8600-722 Lagos, Portugal", "Neapolitan pizza for an easy takeaway supper.", 5, "https://www.google.com/maps/search/?api=1&query=Pizzaria%20Favorita%2C%20R.%20Dom%20Vasco%20da%20Gama%2012A%20Lj%2010B%2C%208600-722%20Lagos%2C%20Portugal"], "31": ["Adega da Marina", "Eat", "Avenida dos Descobrimentos 35, Lagos, Portugal", "Grilled fish and garlicky prawns near the waterfront.", 6, "https://www.google.com/maps/search/?api=1&query=Avenida%20dos%20Descobrimentos%2035%2C%20Lagos%2C%20Portugal"], "32": ["Taquelim Gonçalves", "Eat", "Rua da Porta de Portugal 27, Lagos, Portugal", "Try a foil-wrapped Dom Rodrigo made with almonds and egg threads.", 5, "https://www.google.com/maps/search/?api=1&query=Rua%20da%20Porta%20de%20Portugal%2027%2C%20Lagos%2C%20Portugal"], "33": ["Casa do Prego", "Eat", "Rua Lançarote de Freitas 18, Lagos, Portugal", "Share petiscos or order steak sandwiches near the cultural center.", 7, "https://www.google.com/maps/search/?api=1&query=Rua%20Lan%C3%A7arote%20de%20Freitas%2018%2C%20Lagos%2C%20Portugal"], "34": ["Gaivota Branca", "Eat", "Restaurante Gaivota Branca, Meia Praia, Lagos, Portugal", "Lunch by the dunes when open. Pack a picnic in winter.", 8, "https://www.google.com/maps/search/?api=1&query=Restaurante%20Gaivota%20Branca%2C%20Meia%20Praia%2C%20Lagos%2C%20Portugal"], "35": ["Black and White Coffee Shop", "Eat", "Rua Marreiros Netto 40, Lagos, Portugal", "Coffee and pancakes on a pedestrian street.", 5, "https://www.google.com/maps/search/?api=1&query=Rua%20Marreiros%20Netto%2040%2C%20Lagos%2C%20Portugal"], "36": ["Praça Gil Eanes", "See", "Praça Gil Eanes, Lagos, Portugal", "Find the statue of King Sebastião in oversized armor.", 5, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Gil%20Eanes%2C%20Lagos%2C%20Portugal"], "37": ["Rua da Barroca", "Do", "Rua da Barroca, Lagos, Portugal", "Take the narrow lane toward the waterfront.", 5, "https://www.google.com/maps/search/?api=1&query=Rua%20da%20Barroca%2C%20Lagos%2C%20Portugal"], "38": ["Avenida dos Descobrimentos", "See", "Mercado Municipal da Avenida de Lagos, Lagos, Portugal", "Use the municipal market as a landmark along the channel.", 6, "https://www.google.com/maps/search/?api=1&query=Mercado%20Municipal%20da%20Avenida%20de%20Lagos%2C%20Lagos%2C%20Portugal"], "39": ["Marina de Lagos · Grotto trips", "Do", "Marina de Lagos, Lagos, Portugal", "Ask the skipper about sea conditions before a trip to the grottoes.", 6, "https://www.google.com/maps/search/?api=1&query=Marina%20de%20Lagos%2C%20Lagos%2C%20Portugal"], "40": ["Farol da Ponta da Piedade", "Do", "Farol da Ponta da Piedade, Lagos, Portugal", "Follow the boardwalk above the stacks from the lighthouse.", 9, "https://www.google.com/maps/search/?api=1&query=Farol%20da%20Ponta%20da%20Piedade%2C%20Lagos%2C%20Portugal"], "41": ["Ponta da Piedade · Sea stacks", "See", "Miradouro da Ponta da Piedade, Lagos, Portugal", "Look down from the marked paths at the arches carved by the waves.", 9, "https://www.google.com/maps/search/?api=1&query=Miradouro%20da%20Ponta%20da%20Piedade%2C%20Lagos%2C%20Portugal"], "42": ["Praia do Camilo", "See", "Praia do Camilo, Lagos, Portugal", "See the twin coves from the upper viewpoint.", 9, "https://www.google.com/maps/search/?api=1&query=Praia%20do%20Camilo%2C%20Lagos%2C%20Portugal"], "43": ["Mercado de Levante", "Do", "Mercado de Levante, Lagos, Portugal", "Visit the farmers’ stalls on Saturday morning or the craft market on Wednesday evening.", 6, "https://www.google.com/maps/search/?api=1&query=Mercado%20de%20Levante%2C%20Lagos%2C%20Portugal"], "44": ["ARTURb · Mural walk", "Do", "Rua Lançarote de Freitas 27, Lagos, Portugal", "Start by the ROA mural and follow the painted walls.", 7, "https://www.google.com/maps/search/?api=1&query=Rua%20Lan%C3%A7arote%20de%20Freitas%2027%2C%20Lagos%2C%20Portugal"], "45": ["Centro Cultural de Lagos", "Do", "Centro Cultural de Lagos, Lagos, Portugal", "Check the cultural center for seasonal exhibitions.", 7, "https://www.google.com/maps/search/?api=1&query=Centro%20Cultural%20de%20Lagos%2C%20Lagos%2C%20Portugal"], "46": ["Praça Luís de Camões", "See", "Praça Luís de Camões, Lagos, Portugal", "Look up at the different tile patterns on the square.", 5, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Lu%C3%ADs%20de%20Cam%C3%B5es%2C%20Lagos%2C%20Portugal"], "47": ["Forte da Ponta da Bandeira", "See", "Forte da Ponta da Bandeira, Lagos, Portugal", "See the moat and drawbridge from outdoors.", 7, "https://www.google.com/maps/search/?api=1&query=Forte%20da%20Ponta%20da%20Bandeira%2C%20Lagos%2C%20Portugal"], "48": ["Praça do Infante", "See", "Praça do Infante Dom Henrique, Lagos, Portugal", "A waterfront square for a stroll before the fort.", 7, "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20do%20Infante%20Dom%20Henrique%2C%20Lagos%2C%20Portugal"], "49": ["Bensafrim footbridge", "Do", "Ponte Pedonal da Marina de Lagos, Lagos, Portugal", "Walk across to the marina and watch the boats go out.", 6, "https://www.google.com/maps/search/?api=1&query=Ponte%20Pedonal%20da%20Marina%20de%20Lagos%2C%20Lagos%2C%20Portugal"], "50": ["Meia Praia · West end", "Do", "Restaurante São Roque, Meia Praia, Lagos, Portugal", "Find the beach access near São Roque and follow the dunes.", 8, "https://www.google.com/maps/search/?api=1&query=Restaurante%20S%C3%A3o%20Roque%2C%20Meia%20Praia%2C%20Lagos%2C%20Portugal"], "51": ["Centro Ciência Viva de Lagos", "Do", "Centro Ciência Viva de Lagos, Lagos, Portugal", "Try signal flags and the submarine periscope at the maritime science center.", 6, "https://www.google.com/maps/search/?api=1&query=Centro%20Ci%C3%AAncia%20Viva%20de%20Lagos%2C%20Lagos%2C%20Portugal"], "52": ["Museu de Lagos · Santo António", "Do", "Museu de Lagos Dr. José Formosinho, Lagos, Portugal", "The cabinet of curiosities shares a visit with a gilded church.", 7, "https://www.google.com/maps/search/?api=1&query=Museu%20de%20Lagos%20Dr.%20Jos%C3%A9%20Formosinho%2C%20Lagos%2C%20Portugal"], "53": ["Porta de São Gonçalo", "See", "Porta de São Gonçalo, Lagos, Portugal", "Walk between the two towers toward the water.", 7, "https://www.google.com/maps/search/?api=1&query=Porta%20de%20S%C3%A3o%20Gon%C3%A7alo%2C%20Lagos%2C%20Portugal"], "54": ["Praia da Batata", "Do", "Praia da Batata, Lagos, Portugal", "A small sandy beach beside the old town.", 7, "https://www.google.com/maps/search/?api=1&query=Praia%20da%20Batata%2C%20Lagos%2C%20Portugal"], "55": ["Barril train · Pedras d’el Rei", "Do", "37.093061,-7.675219", "Take a taxi to the footbridge. Cross on foot for the little train, or walk the 1.5 km trail.", 3, "https://www.google.com/maps/search/?api=1&query=37.093061%2C-7.675219"], "56": ["Praia do Barril · Anchor Cemetery", "See", "37.086768,-7.661385", "Rows of old tuna anchors line the dunes beside the former fishing camp.", 3, "https://www.google.com/maps/search/?api=1&query=37.086768%2C-7.661385"], "57": ["Tavira Cidade · Ferry", "Do", "37.125333,-7.6465", "Use the town pier for Ilha de Tavira. Check the winter return before boarding.", 2, "https://www.google.com/maps/search/?api=1&query=37.125333%2C-7.6465"], "58": ["Ilha de Tavira · Island pier", "Do", "37.114768,-7.621229", "Retrace the dune path to this landing for the ferry back to town.", 4, "https://www.google.com/maps/search/?api=1&query=37.114768%2C-7.621229"], "59": ["Ilha de Tavira · Atlantic beach", "See", "37.111478,-7.619766", "From the island pier, follow the path toward the ocean. Barril lies farther west.", 4, "https://www.google.com/maps/search/?api=1&query=37.111478%2C-7.619766"], "60": ["Jardim das Palmeiras", "Do", "Jardim das Palmeiras, Tavira, Portugal", "Look for the children’s Christmas railway beside the river. Check the festive schedule.", 2, "https://www.google.com/maps/search/?api=1&query=Jardim%20das%20Palmeiras%2C%20Tavira%2C%20Portugal"]}, "days": [{"label": "Walk 1", "title": "Through the castle gate", "base": "Tavira", "img": "Tavira", "summary": "Start by the market, then climb the lanes before lunch.", "notes": [], "pins": [15, 16, 19, 17, 12, 11, 5, 6, 1], "lists": [[15, 16, 19], [17, 12, 11], [5, 6, 1]], "links": {}, "short": "Castle & market", "groups": ["tavira"], "quick": [[["Santa Maria do Castelo", "https://www.google.com/maps/search/?api=1&query=Igreja%20de%20Santa%20Maria%20do%20Castelo%2C%20Tavira%2C%20Portugal"], ["Praça da República", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20da%20Rep%C3%BAblica%2C%20Tavira%2C%20Portugal"], ["Ponte Antiga", "https://www.google.com/maps/search/?api=1&query=Ponte%20Romana%20de%20Tavira%2C%20Tavira%2C%20Portugal"]], [["Padaria Porta Nova", "https://www.google.com/maps/search/?api=1&query=Rua%20dos%20Namarrais%2016%2C%20Tavira%2C%20Portugal"], ["Belém Brunch", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20da%20Rep%C3%BAblica%2011%2C%20Tavira%2C%20Portugal"], ["O Tonel", "https://www.google.com/maps/search/?api=1&query=Rua%20Dr.%20Augusto%20da%20Silva%20Carvalho%206%2C%20Tavira%2C%20Portugal"]], [["Mercado Municipal de Tavira", "https://www.google.com/maps/search/?api=1&query=Mercado%20Municipal%20de%20Tavira%2C%20Tavira%2C%20Portugal"], ["Castelo de Tavira", "https://www.google.com/maps/search/?api=1&query=Castelo%20de%20Tavira%2C%20Tavira%2C%20Portugal"], ["Centro Ciência Viva de Tavira", "https://www.google.com/maps/search/?api=1&query=Centro%20Ci%C3%AAncia%20Viva%20de%20Tavira%2C%20Tavira%2C%20Portugal"]]]}, {"label": "Walk 2", "title": "Across the salt marsh", "base": "Barril", "img": "PraiaBarril", "summary": "Ride the little train one way and walk back through the marsh.", "notes": [], "pins": [55, 10, 22, 56, 20, 21, 7, 8, 2], "lists": [[55, 10, 22], [56, 20, 21], [7, 8, 2]], "links": {}, "short": "The Barril train", "groups": ["tavira", "coast"], "quick": [[["Praia do Barril", "https://www.google.com/maps/search/?api=1&query=37.086768%2C-7.661385"], ["Igreja de São Paulo", "https://www.google.com/maps/search/?api=1&query=Igreja%20de%20S%C3%A3o%20Paulo%2C%20Tavira%2C%20Portugal"], ["Igreja do Carmo", "https://www.google.com/maps/search/?api=1&query=Igreja%20do%20Carmo%2C%20Tavira%2C%20Portugal"]], [["Restaurante Avenida", "https://www.google.com/maps/search/?api=1&query=Centro%20Comercial%20Gil%C3%A3o%2C%20Avenida%20Dr.%20Mateus%20Teixeira%20de%20Azevedo%2C%20Tavira%2C%20Portugal"], ["Pastelaria Tavirense", "https://www.google.com/maps/search/?api=1&query=Travessa%20Dom%20Brites%2012%2C%20Tavira%2C%20Portugal"], ["37 Casa de Pasto", "https://www.google.com/maps/search/?api=1&query=Rua%20da%20Liberdade%2037%2C%20Tavira%2C%20Portugal"]], [["Barril train", "https://www.google.com/maps/search/?api=1&query=37.093061%2C-7.675219"], ["Jardim da Alagoa", "https://www.google.com/maps/search/?api=1&query=Jardim%20da%20Alagoa%2C%20Tavira%2C%20Portugal"], ["Ermida de São Brás", "https://www.google.com/maps/search/?api=1&query=Ermida%20de%20S%C3%A3o%20Br%C3%A1s%2C%20Tavira%2C%20Portugal"]]]}, {"label": "Walk 3", "title": "A tide in the lagoon", "base": "Ria Formosa", "img": "Flamingos", "summary": "Choose a wildlife cruise or the island ferry. In wind, stay by the river.", "notes": [], "pins": [24, 57, 25, 26, 59, 14, 9, 4, 5], "lists": [[24, 57, 25], [26, 59, 14], [9, 4, 5]], "links": {}, "short": "Lagoon & island", "groups": ["tavira", "coast"], "quick": [[["Arraial Ferreira Neto", "https://www.google.com/maps/search/?api=1&query=Hotel%20Vila%20Gal%C3%A9%20Albacora%2C%20Quatro%20%C3%81guas%2C%20Tavira%2C%20Portugal"], ["Ilha de Tavira", "https://www.google.com/maps/search/?api=1&query=37.111478%2C-7.619766"], ["Mercado da Ribeira", "https://www.google.com/maps/search/?api=1&query=Mercado%20da%20Ribeira%2C%20Tavira%2C%20Portugal"]], [["Scoopit Food Atelier", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Dr.%20Ant%C3%B3nio%20Padinha%2045%2C%20Tavira%2C%20Portugal"], ["La Dolce Vita", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Dr.%20Ant%C3%B3nio%20Padinha%2014%2C%20Tavira%2C%20Portugal"], ["Padaria Porta Nova", "https://www.google.com/maps/search/?api=1&query=Rua%20dos%20Namarrais%2016%2C%20Tavira%2C%20Portugal"]], [["Titus Boat Tours", "https://www.google.com/maps/search/?api=1&query=TITUS%20Boat%20Tours%20%26%20AquaT%C3%A1xi%2C%20Rua%20Jos%C3%A9%20Pires%20Padinha%2C%20Tavira%2C%20Portugal"], ["Tavira Cidade", "https://www.google.com/maps/search/?api=1&query=37.125333%2C-7.6465"], ["Rua dos Pelames", "https://www.google.com/maps/search/?api=1&query=Rua%20dos%20Pelames%2C%20Tavira%2C%20Portugal"]]]}, {"label": "Walk 4", "title": "Below the headland", "base": "Lagos", "img": "Ponta", "summary": "Compare a view from sea level with the cliff path. Pick one if time is short.", "notes": [], "pins": [39, 40, 43, 41, 42, 38, 29, 31, 30], "lists": [[39, 40, 43], [41, 42, 38], [29, 31, 30]], "links": {}, "short": "Sea arches", "groups": ["lagos", "coast"], "quick": [[["Ponta da Piedade", "https://www.google.com/maps/search/?api=1&query=Miradouro%20da%20Ponta%20da%20Piedade%2C%20Lagos%2C%20Portugal"], ["Praia do Camilo", "https://www.google.com/maps/search/?api=1&query=Praia%20do%20Camilo%2C%20Lagos%2C%20Portugal"], ["Avenida dos Descobrimentos", "https://www.google.com/maps/search/?api=1&query=Mercado%20Municipal%20da%20Avenida%20de%20Lagos%2C%20Lagos%2C%20Portugal"]], [["Abrigo", "https://www.google.com/maps/search/?api=1&query=Restaurante%20Abrigo%2C%20Largo%20Marqu%C3%AAs%20de%20Pombal%2C%20Lagos%2C%20Portugal"], ["Adega da Marina", "https://www.google.com/maps/search/?api=1&query=Avenida%20dos%20Descobrimentos%2035%2C%20Lagos%2C%20Portugal"], ["Pizzaria Favorita", "https://www.google.com/maps/search/?api=1&query=Pizzaria%20Favorita%2C%20R.%20Dom%20Vasco%20da%20Gama%2012A%20Lj%2010B%2C%208600-722%20Lagos%2C%20Portugal"]], [["Marina de Lagos", "https://www.google.com/maps/search/?api=1&query=Marina%20de%20Lagos%2C%20Lagos%2C%20Portugal"], ["Farol da Ponta da Piedade", "https://www.google.com/maps/search/?api=1&query=Farol%20da%20Ponta%20da%20Piedade%2C%20Lagos%2C%20Portugal"], ["Mercado de Levante", "https://www.google.com/maps/search/?api=1&query=Mercado%20de%20Levante%2C%20Lagos%2C%20Portugal"]]]}, {"label": "Walk 5", "title": "The painted lanes", "base": "Lagos", "img": "Old", "summary": "Follow street art through the old town to the drawbridge.", "notes": [], "pins": [44, 45, 37, 46, 36, 47, 32, 33, 35], "lists": [[44, 45, 37], [46, 36, 47], [32, 33, 35]], "links": {}, "short": "Painted lanes", "groups": ["lagos"], "quick": [[["Praça Luís de Camões", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Lu%C3%ADs%20de%20Cam%C3%B5es%2C%20Lagos%2C%20Portugal"], ["Praça Gil Eanes", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Gil%20Eanes%2C%20Lagos%2C%20Portugal"], ["Forte da Ponta da Bandeira", "https://www.google.com/maps/search/?api=1&query=Forte%20da%20Ponta%20da%20Bandeira%2C%20Lagos%2C%20Portugal"]], [["Taquelim Gonçalves", "https://www.google.com/maps/search/?api=1&query=Rua%20da%20Porta%20de%20Portugal%2027%2C%20Lagos%2C%20Portugal"], ["Casa do Prego", "https://www.google.com/maps/search/?api=1&query=Rua%20Lan%C3%A7arote%20de%20Freitas%2018%2C%20Lagos%2C%20Portugal"], ["Black and White Coffee Shop", "https://www.google.com/maps/search/?api=1&query=Rua%20Marreiros%20Netto%2040%2C%20Lagos%2C%20Portugal"]], [["ARTURb", "https://www.google.com/maps/search/?api=1&query=Rua%20Lan%C3%A7arote%20de%20Freitas%2027%2C%20Lagos%2C%20Portugal"], ["Centro Cultural de Lagos", "https://www.google.com/maps/search/?api=1&query=Centro%20Cultural%20de%20Lagos%2C%20Lagos%2C%20Portugal"], ["Rua da Barroca", "https://www.google.com/maps/search/?api=1&query=Rua%20da%20Barroca%2C%20Lagos%2C%20Portugal"]]]}, {"label": "Walk 6", "title": "Flags, boats & dunes", "base": "Lagos", "img": "Ponta", "summary": "Spend the morning at the science center and save the beach for later.", "notes": [], "pins": [51, 49, 50, 38, 39, 48, 35, 34, 31], "lists": [[51, 49, 50], [38, 39, 48], [35, 34, 31]], "links": {}, "short": "Science & dunes", "groups": ["lagos", "coast"], "quick": [[["Avenida dos Descobrimentos", "https://www.google.com/maps/search/?api=1&query=Mercado%20Municipal%20da%20Avenida%20de%20Lagos%2C%20Lagos%2C%20Portugal"], ["Marina de Lagos", "https://www.google.com/maps/search/?api=1&query=Marina%20de%20Lagos%2C%20Lagos%2C%20Portugal"], ["Praça do Infante", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20do%20Infante%20Dom%20Henrique%2C%20Lagos%2C%20Portugal"]], [["Black and White Coffee Shop", "https://www.google.com/maps/search/?api=1&query=Rua%20Marreiros%20Netto%2040%2C%20Lagos%2C%20Portugal"], ["Gaivota Branca", "https://www.google.com/maps/search/?api=1&query=Restaurante%20Gaivota%20Branca%2C%20Meia%20Praia%2C%20Lagos%2C%20Portugal"], ["Adega da Marina", "https://www.google.com/maps/search/?api=1&query=Avenida%20dos%20Descobrimentos%2035%2C%20Lagos%2C%20Portugal"]], [["Centro Ciência Viva de Lagos", "https://www.google.com/maps/search/?api=1&query=Centro%20Ci%C3%AAncia%20Viva%20de%20Lagos%2C%20Lagos%2C%20Portugal"], ["Bensafrim footbridge", "https://www.google.com/maps/search/?api=1&query=Ponte%20Pedonal%20da%20Marina%20de%20Lagos%2C%20Lagos%2C%20Portugal"], ["Meia Praia", "https://www.google.com/maps/search/?api=1&query=Restaurante%20S%C3%A3o%20Roque%2C%20Meia%20Praia%2C%20Lagos%2C%20Portugal"]]]}, {"label": "Walk 7", "title": "A walk to the town beach", "base": "Lagos", "img": "Old", "summary": "Pair the museum collection with an hour by the water.", "notes": [], "pins": [52, 53, 54, 47, 48, 46, 33, 29, 30], "lists": [[52, 53, 54], [47, 48, 46], [33, 29, 30]], "links": {}, "short": "Beach & museum", "groups": ["lagos", "coast"], "quick": [[["Forte da Ponta da Bandeira", "https://www.google.com/maps/search/?api=1&query=Forte%20da%20Ponta%20da%20Bandeira%2C%20Lagos%2C%20Portugal"], ["Praça do Infante", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20do%20Infante%20Dom%20Henrique%2C%20Lagos%2C%20Portugal"], ["Praça Luís de Camões", "https://www.google.com/maps/search/?api=1&query=Pra%C3%A7a%20Lu%C3%ADs%20de%20Cam%C3%B5es%2C%20Lagos%2C%20Portugal"]], [["Casa do Prego", "https://www.google.com/maps/search/?api=1&query=Rua%20Lan%C3%A7arote%20de%20Freitas%2018%2C%20Lagos%2C%20Portugal"], ["Abrigo", "https://www.google.com/maps/search/?api=1&query=Restaurante%20Abrigo%2C%20Largo%20Marqu%C3%AAs%20de%20Pombal%2C%20Lagos%2C%20Portugal"], ["Pizzaria Favorita", "https://www.google.com/maps/search/?api=1&query=Pizzaria%20Favorita%2C%20R.%20Dom%20Vasco%20da%20Gama%2012A%20Lj%2010B%2C%208600-722%20Lagos%2C%20Portugal"]], [["Museu de Lagos", "https://www.google.com/maps/search/?api=1&query=Museu%20de%20Lagos%20Dr.%20Jos%C3%A9%20Formosinho%2C%20Lagos%2C%20Portugal"], ["Porta de São Gonçalo", "https://www.google.com/maps/search/?api=1&query=Porta%20de%20S%C3%A3o%20Gon%C3%A7alo%2C%20Lagos%2C%20Portugal"], ["Praia da Batata", "https://www.google.com/maps/search/?api=1&query=Praia%20da%20Batata%2C%20Lagos%2C%20Portugal"]]]}]}</script>
+<script>'use strict';
+const T=JSON.parse(document.getElementById('data').textContent),privateTrip=!!T.hotels,days=T.days,P=T.places;
+const files={};
+const $=q=>document.querySelector(q), main=$('main');
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const link=(name,u,cls='')=>'<a class="'+cls+'" href="'+esc(u)+'"'+(u.startsWith('https:')?' target="_blank" rel="noopener noreferrer"':'')+'>'+esc(name)+'</a>';
+const action=(label,url,primary=false)=>link(label,url,'action'+(primary?' primary':''));
+const img=(key,fast=false)=>'<img data-img="'+key+'" src="'+(files[key]||'images/'+key+'.jpg')+'" alt="'+esc(T.photos[key][0])+'" '+(fast?'fetchpriority="high"':'loading="lazy"')+'>';
+const photo=(key,tag,title,sub,cls='hero')=>'<figure class="'+cls+'">'+img(key,true)+'<figcaption><div class="eyebrow">'+esc(tag)+'</div><h2>'+esc(title)+'</h2><p>'+esc(sub)+'</p></figcaption></figure>';
+const wrap=(body,cls='')=>'<div class="wrap '+cls+'">'+body+'</div>';
+const section=(title,body)=>'<section class="section"><h3>'+esc(title)+'</h3>'+body+'</section>';
+const grid=(...cards)=>'<div class="grid">'+cards.join('')+'</div>';
+const intro=(title,body,actions='')=>'<div class="intro"><h2>'+esc(title)+'</h2><p>'+body+'</p><div class="actions">'+actions+'</div></div>';
+const tag=s=>'<span class="tag">'+esc(s)+'</span>';
+const card=(k,header,title,text,url,label)=>'<div class="card"><figure>'+img(k)+'</figure><div class="pad">'+tag(header)+'<h3>'+esc(title)+'</h3><p>'+text+'</p>'+link(label+' →',url,'more')+'</div></div>';
+const tel=n=>'tel:'+n.replaceAll(' ','');
+const resources=label=>link(label,T.resources[label]);
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon'}).format(new Date());
+$('#when').textContent=privateTrip?T.when:'Christmas 2026–27 · Southern Portugal';
+$('#route').textContent=privateTrip?T.route:'Tavira  ·  Ria Formosa  ·  Lagos';
+function hotel(i){
+ const h=T.hotels[i];
+ return '<div class="card hotel"><div class="pad">'+tag((i?'Lagos':'Tavira')+' · '+h.dates)+'<h3>'+link(h.name,h.url)+'</h3><p>'+esc(h.room)+'<br>'+link(h.address,h.map)+'<br>'+link(h.tel,tel(h.tel))+'</p><p class="small">'+esc(T.hotelNotes[i])+'</p><div class="actions">'+action('Directions ↗',h.map,true)+action('Call hotel',tel(h.tel))+(i?action('Parking PDF',T.maps[5]):'')+'</div></div></div>';
+}
+function destination(west){
+ const i=west?1:0, base=west?'Lagos':'Tavira';
+ let a=privateTrip?(west?6:1):(west?3:0), b=privateTrip?(west?12:6):(west?7:3);
+ let details=west?[
+ ['Ponta','By boat or on foot','The sea arches','Leave from the marina in calm water. If the swell rules out the boat, take a taxi to the lighthouse and follow the boardwalk above the stacks.','Grotto boat'],
+ ['Old','Inside the walls','From murals to the sea','Find the painted walls of Rua Lançarote de Freitas. Continue through the twin towers to the fort, then look back at the drawbridge from the beach.','ARTURb mural hunt']
+ ]:[
+ ['Tavira','On foot · 30–45 minutes','A garden above the roofs','Climb from Praça da República to the castle gate. Look for the six-sided tower, then pick out the clock tower of Santa Maria above the trees.','Tavira Castle'],
+ ['PraiaBarril','A short taxi ride','The tuna railway','Ask for the Pedras d’el Rei footbridge. Cross it, then hop on the train or walk 1.5 km to the rows of rusting anchors. Check winter service first.','Praia do Barril'],
+ ['Flamingos','On the water · 75 minutes','A search for flamingos','Ask Titus about the private Flamingo Route from Cais MT. The tide changes what you see. Confirm the pier and children’s life jackets.','Titus Boat Tours'],
+ ['Ponte','By ferry','From town to the dunes','Board at Tavira Cidade for Ilha de Tavira. Check the return boat first and allow time to walk back from the Atlantic beach to the pier.','Winter timetable']];
+ const eats=west?[29,31,32,33,35,30]:[1,2,6,8,7,9];
+ return photo(west?'Old':'Ponte',west?'Western Algarve':'Eastern Algarve',base,west?'Between the old walls and the Atlantic':'The two banks of the Gilão')+
+ wrap(intro(west?'Beyond the city gates':'A town to explore on foot',west?'Start at Praça Gil Eanes. The old town, the marina and the town beach are easiest to explore on foot. Save a taxi for the lighthouse.':'The old bridge connects the lanes of Além da Ponte to the castle hill. Leave one morning for the lagoon and keep the afternoons open.',mapButton(i,-1,'Open '+base+' map')+action(privateTrip?'First day here':'First outing','#day-'+a))+
+ (privateTrip?hotel(i):'')+section('Do & see',grid(...details.map(([k,l,t,s,r])=>card(k,l,t,s,T.resources[r]||P[16][5],r))))+
+ '<div class="soft section">'+(west?'On a wet morning, try the '+resources('Lagos science center')+' for signal flags and a submarine periscope, or the '+resources('Lagos Museum')+' for its cabinet of curiosities.':'Three different trains appear in winter plans. The '+resources('Tavira Tourist Train')+' lists February to November. Check the festive ride in Jardim das Palmeiras separately. The Barril train runs across the marsh to the beach.')+'</div>'+
+ section('Where to eat',grid(...eats.map(result))));
+}
+function rich(s,d){
+ let parts=[],at=0;
+ const keys=Object.keys(d.links).sort((a,b)=>b.length-a.length);
+ const re=new RegExp(keys.map(k=>k.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')).concat(['\\+\\d{3} \\d{3} \\d{3} \\d{3}']).join('|'),'g');
+ for(let m of s.matchAll(re)){parts.push(esc(s.slice(at,m.index)),link(m[0],d.links[m[0]]||tel(m[0])));at=m.index+m[0].length}
+ return parts.join('')+esc(s.slice(at));
+}
+function entry(raw,d){
+ if(typeof raw==='number'){let [n,,,note,,url]=P[raw];return '<p><strong>'+link(n,url)+'</strong> — '+esc(note)+'</p>'}
+ let booked=raw.startsWith('Booked · '),warn=/Fix pickup|closed until February/.test(raw),s=raw.replace(/^Booked · /,'');
+ let at=s.indexOf(' — ');
+ return '<p class="'+(warn?'warn':'')+'">'+(booked?'<span class="badge">'+(warn?'Reconfirm':'Booked')+'</span>':'')+(at<0?rich(s,d):'<strong>'+rich(s.slice(0,at),d)+'</strong> — '+rich(s.slice(at+3),d))+'</p>';
+}
+function dayPage(i,printing=false){
+ let d=days[i],h=(privateTrip&&i>0&&i<12)?T.hotels[+(i>=6)]:null;
+ const head=privateTrip?'Day '+(i+1)+'  /  '+d.label:d.label+'  /  '+d.base;
+ const title=printing?'<figure><figcaption><div class="eyebrow">'+esc(head)+'</div><h2>'+esc(d.title)+'</h2><p>'+esc(d.summary)+'</p></figcaption></figure>':photo(d.img,head,d.title,d.summary,'wide');
+ let notes=d.notes.length?'<div class="notes">'+d.notes.map(x=>entry(x,d)).join('')+'</div>':'';
+ let stay=h?'<div class="night"><div>'+tag('Tonight · '+h.dates)+'<h4>'+link(h.name,h.url)+'</h4><p class="small">'+esc(h.room)+'</p><div class="overnight">'+link(h.address,h.map)+link(h.tel,tel(h.tel))+'</div></div><div class="actions">'+action('Hotel map',h.map)+(i>=6?action('Parking',T.maps[5]):'')+'</div></div>':'';
+ let list='<div class="columns">'+d.lists.map((arr,j)=>'<section class="listcol"><h3>'+['Do','See','Eat'][j]+'</h3>'+arr.map(x=>entry(x,d)).join('')+'</section>').join('')+'</div>';
+ let towns=[0,1].filter(w=>d.pins.some(k=>+(P[k][4]>=5)===w));
+ let actions=towns.map(w=>mapButton(w,i,towns.length===1?'Map these stops':w?'Lagos map':'Tavira map')).join('');
+ if(privateTrip)actions+=action('Sheet row ↗',T.sheet+'&range=C'+(i+4));
+ let controls=printing?'':'<div class="actions">'+actions+'</div>';
+ return '<article class="day">'+title+wrap(controls+notes+list+stay)+'</article>';
+}
+function meals(){
+ const booked=days.map((d,i)=>d.lists[2].filter(row=>typeof row==='string'&&row.startsWith('Booked')).map(row=>'<div class="meal"><b>'+link(d.label,'#day-'+i)+'</b><div>'+entry(row,d)+'</div></div>').join('')).join('');
+ return section('Reserved meals',booked);
+}
+function travel(){
+ let practical=section('Getting around',grid('<div class="soft"><h4>East of Faro</h4><p>Use Tavira as a walking base. For Barril, arrange a taxi back from the footbridge before setting out. For the island, start in town and check the '+resources('Winter timetable')+'.</p></div>','<div class="soft"><h4>West of Faro</h4><p>Leave the car outside the old walls. Walk to the marina for a '+resources('Grotto boat')+' or take a taxi to the '+resources('Lighthouse boardwalk')+'. Ask about swell before committing to a sailing.</p></div>'));
+ let logistics=privateTrip?section('Where to stay',grid(hotel(0),hotel(1)))+meals()+section('Flights & transfers',[0,1,6,12].map(i=>'<div class="route">'+tag(days[i].label)+'<h3>'+link(days[i].title,'#day-'+i)+'</h3>'+days[i].notes.map(n=>entry(n,days[i])).join('')+(i===6?'<p>'+link('Driving route via Faro Airport ↗',T.maps[4])+'</p>':'')+'</div>').join('')):'';
+ return wrap(intro('Travel notes',privateTrip?'All times are local. Tap a hotel number to call, or open the parking plan before leaving the airport.':'Choose one base on each side of Faro. A single transfer keeps the rest of the week free for walking.',privateTrip?action('Itinerary sheet ↗',T.sheet,true)+action('Full Google Map ↗',T.maps[0]):mapButton(0,-1,'Open map'))+logistics+practical+section('Winter essentials','<p>Bring layers for the lagoon, grippy shoes for the cobbles and a picnic for the island. Check holiday opening times before promising a museum or a sit-down meal.</p><p>For indoor options, see '+resources('Ciência Viva Tavira')+', the '+resources('Lagos science center')+' and the '+resources('Lagos Museum')+'.</p>'));
+}
+
+const markerPositions=[[57,16],[25,30],[54,42],[20,74],[80,65],[28,36],[50,16],[43,55],[79,27],[23,82]];
+function illustrated(west){
+ const water='#bedde1',land='#eee8d8',sand='#f6d8a2';
+ let scene=west?
+ '<path fill="'+land+'" d="M0 0H440V72L352 96Q318 107 274 106L266 121L226 137L186 183L177 211L149 236L138 258L148 286L111 327L91 337L60 327L0 340Z"/><path d="M192 0L201 60L212 96L229 123L260 137M208 58L249 48L251 75L214 82" stroke-width="13" stroke="'+water+'" fill="none"/><path d="M440 71Q336 108 274 106M177 211L150 236M144 283L118 315" fill="none" stroke="'+sand+'" stroke-width="8"/><path d="M25 128L71 74L162 71L194 157L173 198L126 214L36 188Z" stroke="#c3a786" stroke-width="3" stroke-dasharray="9 3" fill="none"/><path d="M235 86Q300 235 150 322" stroke="#458194" stroke-dasharray="4 5" fill="none" stroke-width="2"/><path d="M144 322l9 3 -1 7 -15 4ZM165 294l9 -8 4 9 -10 8Z" fill="#cb9566"/><text x="270" y="255">Atlantic Ocean</text><text x="69" y="53">Lagos</text>':
+ '<path fill="'+land+'" d="M0 0H440V136Q376 140 353 158L330 147Q256 199 185 197L85 238L0 265Z"/><path d="M84 -10 Q70 34 143 52T218 110Q231 139 291 166L385 202" fill="none" stroke="'+water+'" stroke-width="15"/><path d="M0 330 Q105 292 177 272Q290 245 440 181" fill="none" stroke="'+sand+'" stroke-width="28"/><path d="M0 323Q115 283 181 265T440 174" fill="none" stroke="#c7cfa8" stroke-width="12"/><path d="M45 229L117 292M234 126Q288 174 355 211" stroke="#458194" stroke-width="2" fill="none" stroke-dasharray="5 4"/><path d="M136 65L147 42" stroke="#aa764e" stroke-width="6"/><text x="32" y="178">Tavira</text><text x="160" y="231" transform="rotate(-14 160 231)">Ria Formosa</text><text x="264" y="308">Atlantic Ocean</text>';
+ return '<div class="mapview"><svg viewBox="0 0 440 350" aria-hidden="true" fill="#366179" font-family="Georgia,serif" font-size="16" font-style="italic"><defs><pattern id="waves" width="42" height="27" patternUnits="userSpaceOnUse"><path d="M4 9q5 4 10 0t10 0" fill="none" stroke="#f5ffff" stroke-opacity=".46"/></pattern></defs><rect width="440" height="350" fill="url(#waves)"/>'+scene+'<g transform="translate(406,33)" fill="#415b6e"><path d="M0 -9L-6 12L0 7L6 12Z"/><text x="-5" y="-11" font-size="12">N</text></g></svg>'+
+ T.zones.map((name,i)=>+(i>=5)!==west?'':'<button class="marker" aria-pressed="false" data-zone="'+i+'" style="--x:'+markerPositions[i][0]+'%;--y:'+markerPositions[i][1]+'%"><b>'+(i%5+1)+'</b><span>'+esc(name)+'</span></button>').join('')+'</div>';
+}
+function result(id){
+ let [name,cat,addr,note,z,url]=P[id];
+ return '<article class="result">'+tag(T.zones[z]+'  /  '+cat)+'<h4>'+esc(name)+'</h4><p>'+rich(note,{links:{}})+'</p>'+link(/^\d/.test(addr)&&addr.includes('-7.')||addr.includes('-8.')?'Open pin in Google Maps ↗':addr.replace(', Portugal','')+' ↗',url)+'</article>';
+}
+let west=0,zone=-1,dayFilter=-1;
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function matching(w,z,di,cat,q){
+ return Object.keys(P).filter(k=>{
+ const [n,c,a,note,area]=P[k];
+ return +(area>=5)===w&&(z<0||area===z)&&(di<0||days[di].pins.includes(+k))&&(!cat||cat===c||(cat==='Eat'&&privateTrip&&[0,27].includes(+k)))&&norm([n,a,note,T.zones[area]].join(' ')).includes(norm(q.trim()));
+ }).sort((a,b)=>P[a][4]-P[b][4]||P[a][0].localeCompare(P[b][0]));
+}
+function mapResults(){
+ let matches=matching(west,zone,dayFilter,$('#category').value,$('#query').value);
+ document.querySelectorAll('[data-zone]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.zone===zone?'true':'false'));
+ $('#count').textContent=(zone>=0?T.zones[zone]+' · ':'')+matches.length+(matches.length===1?' stop':' stops');
+ $('#results').innerHTML=matches.length?matches.map(result).join(''):'<p>No matching stops here. Clear filters to see the whole town.</p>';
+}
+function mapPage(){
+ let selectedDay=dayFilter>=0?days[dayFilter]:null;
+ const townLinks=['Tavira','Lagos'].map((name,i)=>'<button data-town="'+i+'" aria-pressed="'+(west===i)+'">'+name+'</button>').join('');
+ let paths=privateTrip?'<div class="maptools">'+link('Town map ↗',T.maps[2*west])+link('Coast map ↗',T.maps[2*west+1])+'</div>':'';
+ return wrap('<div class="maphead"><h2>Explore '+(west?'Lagos':'Tavira')+'</h2><div class="chips">'+townLinks+'</div></div>'+
+ (selectedDay?'<div class="line soft">'+link('← '+selectedDay.label+' · '+selectedDay.title,'#day-'+dayFilter)+'<button class="link" data-clear>Show all stops</button></div><br>':'')+
+ '<div class="atlas"><div class="mapaside">'+illustrated(west)+'<p class="small">Select a numbered area to filter the list. This sketch is not to scale. Tap an address for the exact location in Google Maps.</p>'+paths+'</div><section><div class="filter"><input type="search" id="query" aria-label="Search this town" placeholder="Search this town"><select id="category" aria-label="Filter by type"><option value="">All types</option><option>Do</option><option>See</option><option>Eat</option>'+(privateTrip?'<option>Stay</option>':'')+'</select></div><div class="line"><span id="count" aria-live="polite"></span><button class="link" data-clear>Clear filters</button></div><div id="results"></div></section></div>','compact');
+}
+function credits(){
+ return '<details><summary>Photography & credits</summary><p>Photographs from Wikimedia Commons, resized and cropped for display. Each image retains its linked licence.</p>'+Object.values(T.photos).map(([title,file,author,lic])=>'<p>'+link(title,'https://commons.wikimedia.org/wiki/File:'+file)+' · '+esc(author)+' · '+link('CC '+lic.replace('/',' ').toUpperCase(),'https://creativecommons.org/licenses/'+lic+'/')+'</p>').join('')+'</details>';
+}
+$('footer').innerHTML='<div class="actions">'+(privateTrip?link('Google Sheet ↗',T.sheet)+link('Google My Maps ↗',T.maps[0]):link('All trips','../'))+'<button class="link" data-print>Print all '+(privateTrip?'days':'outings')+'</button>'+link('Back to top ↑','#top')+'</div>'+credits()+'<p class="small">'+(privateTrip?T.stamp:'A family travel guide · Southern Portugal')+'</p>';
+document.querySelector('header').id='top';
+const printBlock=document.createElement('div');printBlock.className='printing';document.body.appendChild(printBlock);
+window.addEventListener('beforeprint',()=>{printBlock.innerHTML=days.map((_,i)=>dayPage(i,true)).join('')});
+window.addEventListener('afterprint',()=>{printBlock.innerHTML=''});
+
+// Keep one copy of each day in the document. A filter only changes which rows are visible.
+const filters=privateTrip?{all:'All days',tavira:'Tavira',lagos:'Lagos',travel:'Travel'}:
+ {all:'All outings',tavira:'Tavira',lagos:'Lagos',coast:'Coast'};
+let active='all';
+const drawer=$('#drawer');
+const opened=new Set();
+const mapButton=(town,day,title)=>'<button type="button" class="action" data-map="'+town+'" data-for="'+day+'">'+esc(title)+'</button>';
+const sectionButton=(name,title)=>'<button type="button" data-guide="'+name+'">'+esc(title)+'</button>';
+const matches=(d,f)=>f==='all'||d.groups.includes(f);
+function dayRow(d,i){
+ const stamp=d.date?'<time datetime="'+d.date+'">'+esc(d.label)+'</time>':'<span class="outing">'+esc(d.label)+'</span>';
+ const groups=d.quick.map((items,j)=>'<div class="quick-line"><dt>'+['See','Eat','Do'][j]+'</dt><dd>'+items.map(([title,url])=>link(title,url)).join('<span aria-hidden="true" class="sep"> · </span>')+'</dd></div>').join('');
+ return '<section class="entry'+(d.date===today?' current':'')+'" id="entry-'+i+'">'+
+ '<h2><button type="button" class="disclose" id="open-'+i+'" data-day="'+i+'" aria-expanded="false" aria-controls="panel-'+i+'">'+stamp+'<span class="headline">'+esc(d.short)+'</span><span aria-hidden="true" class="chevron"></span></button></h2>'+
+ '<dl class="quick">'+groups+'</dl><div class="slide" id="panel-'+i+'" aria-labelledby="open-'+i+'" aria-hidden="true" inert><div class="slide-inner"><div id="detail-'+i+'"></div></div></div></section>';
+}
+function start(){
+ $('header').insertAdjacentHTML('afterbegin','<div class="cover" aria-hidden="true">'+img('Ponta',true)+'</div>');
+ $('#tabs').innerHTML=Object.entries(filters).map(([key,label])=>'<button type="button" data-filter="'+key+'" aria-pressed="'+(key==='all')+'">'+label+'</button>').join('');
+ const current=days.findIndex(d=>d.date===today);
+ const tools='<div class="utilities">'+(current>=0?link('Today','#day-'+current):'')+
+ '<button type="button" data-map="auto" data-for="-1">Map</button>'+
+ sectionButton('travel',privateTrip?'Stays & meals':'Travel notes')+(privateTrip?link('Google Sheet ↗',T.sheet):'')+'</div>';
+ const extra='<div class="further">'+sectionButton('tavira','Tavira guide')+sectionButton('lagos','Lagos guide')+sectionButton('travel',privateTrip?'Flights, stays & meals':'Winter travel notes')+'</div>';
+ main.innerHTML=wrap('<div class="toolrow">'+tools+'<span id="count-days" aria-live="polite"></span></div><div id="itinerary">'+days.map(dayRow).join('')+'</div>'+extra+
+ (privateTrip?section('Before setting out','<div class="soft">'+T.alerts.map((v,j)=>'<p id="alert-'+j+'">'+esc(v)+'</p>').join('')+'</div>'):''),'schedule');
+ setFilter('all',false);
+}
+function setFilter(f,scroll=true){
+ if(!Object.hasOwn(filters,f))return;
+ active=f;
+ if(privateTrip){
+  $('#alert-0').hidden=f==='lagos'||f==='travel';
+  $('#alert-1').hidden=f==='tavira';
+ }
+ document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===f)));
+ let n=0;
+ days.forEach((d,i)=>{
+  const show=matches(d,f);
+  $('#entry-'+i).hidden=!show;
+  if(show)n++;
+ });
+ $('#count-days').textContent=n+(privateTrip?' days':' outings');
+ if(scroll&&$('header').getBoundingClientRect().bottom<0)main.scrollIntoView({block:'start'});
+}
+function toggleDay(i,show=!opened.has(i)){
+ if(!days[i])return;
+ const body=$('#detail-'+i),panel=$('#panel-'+i),button=$('#open-'+i);
+ if(show&&!body.innerHTML)body.innerHTML=dayPage(i)+'<button type="button" class="fold" data-fold="'+i+'">Close '+esc(days[i].label)+' ↑</button>';
+ if(show)opened.add(i);else opened.delete(i);
+ button.setAttribute('aria-expanded',String(show));
+ panel.inert=!show;
+ panel.setAttribute('aria-hidden',String(!show));
+ $('#entry-'+i).classList.toggle('expanded',show);
+}
+function goDay(i){
+ if(!days[i])return;
+ if(drawer.open)drawer.close();
+ if(!matches(days[i],active))setFilter('all',false);
+ toggleDay(i,true);
+ $('#open-'+i).focus({preventScroll:true});
+ $('#entry-'+i).scrollIntoView({block:'start'});
+}
+function showPanel(label,html){
+ $('#drawer-title').textContent=label;
+ $('#drawer-body').innerHTML=html;
+ if(!drawer.open)drawer.showModal();
+ drawer.scrollTop=0;
+}
+function showMap(town,i){
+ west=town;zone=-1;dayFilter=i;
+ showPanel('Map',mapPage());
+ mapResults();
+}
+function openGuide(name){
+ if(name==='travel')showPanel(privateTrip?'Flights, stays & meals':'Travel notes',travel());
+ else showPanel(name==='lagos'?'Lagos':'Tavira',destination(name==='lagos'));
+}
+function follow(hash){
+ let day=/^#day-(\d+)$/.exec(hash);
+ if(day){goDay(+day[1]);return}
+ const filter=hash.slice(1);
+ if(Object.hasOwn(filters,filter))setFilter(filter);
+ if(filter==='home')setFilter('all');
+ const m=/^#map(?:-([01]))?(?:-d(\d+))?$/.exec(hash);
+ if(m)showMap(+(m[1]||0),days[+m[2]]?+m[2]:-1);
+}
+document.addEventListener('click',event=>{
+ const el=event.target.closest('button,a');
+ if(!el)return;
+ const v=el.dataset;
+ if(v.filter!==undefined)setFilter(v.filter);
+ if(v.day!==undefined)toggleDay(+v.day);
+ if(v.fold!==undefined){
+  toggleDay(+v.fold,false);
+  $('#open-'+v.fold).focus({preventScroll:true});
+  $('#entry-'+v.fold).scrollIntoView({block:'start'});
+ }
+ if(v.close!==undefined)drawer.close();
+ if(v.guide!==undefined)openGuide(v.guide);
+ if(v.map!==undefined)showMap(v.map==='auto'?+(active==='lagos'):+v.map,+v.for);
+ if(v.zone!==undefined){zone=zone===+v.zone?-1:+v.zone;mapResults()}
+ if(v.town!==undefined){
+  const w=+v.town;
+  showMap(w,dayFilter>=0&&days[dayFilter].pins.some(id=>+(P[id][4]>=5)===w)?dayFilter:-1);
+ }
+ if(v.clear!==undefined){zone=-1;dayFilter=-1;showMap(west,-1)}
+ if(v.print!==undefined)window.print();
+ if(el.tagName==='A'&&/^#day-\d+$/.test(el.getAttribute('href'))){
+  event.preventDefault();follow(el.getAttribute('href'));
+ }
+});
+document.addEventListener('input',e=>{if(e.target.id==='query')mapResults()});
+document.addEventListener('change',e=>{if(e.target.id==='category')mapResults()});
+window.addEventListener('hashchange',()=>follow(location.hash));
+start();
+follow(location.hash);
+</script></body></html>
