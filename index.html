@@ -1,194 +1,71 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
 <title>Kibera Family Travel</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,300;0,8..60,400;1,8..60,300&display=swap" rel="stylesheet">
 <style>
-:root {
-  --copper: #C27B5C;
-  --charcoal: #2D2D2D;
-  --text-med: #6B6B6B;
-  --text-light: #999999;
-  --warm-gray: #F5F3EF;
-  --card-bg: #F7F5F1;
-  --card-border: #EAE6DF;
-  --line-soft: #E5E0DA;
-  --white: #FFFFFF;
-  --font-heading: 'Cormorant Garamond', Georgia, serif;
-  --font-body: 'Source Serif 4', Georgia, serif;
-}
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { font-size: 16px; }
-body {
-  font-family: var(--font-body);
-  color: var(--charcoal);
-  background: var(--white);
-  -webkit-font-smoothing: antialiased;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-/* HERO */
-.hero {
-  text-align: center;
-  padding: 100px 24px 60px;
-  background: linear-gradient(135deg, #1E3A5F 0%, #2D5F8A 40%, #C27B5C 100%);
-}
-.hero-eyebrow {
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  letter-spacing: 0.35em;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.6);
-  margin-bottom: 16px;
-}
-.hero h1 {
-  font-family: var(--font-heading);
-  font-weight: 300;
-  font-size: clamp(2.4rem, 5vw, 3.8rem);
-  color: var(--white);
-  line-height: 1.15;
-}
-.hero h1 em { font-style: italic; font-weight: 300; }
-.hero-divider {
-  width: 50px;
-  height: 1px;
-  background: var(--copper);
-  margin: 24px auto;
-  opacity: 0.6;
-}
-.hero-sub {
-  font-size: 0.95rem;
-  color: rgba(255,255,255,0.75);
-  font-weight: 300;
-}
-
-/* TRIPS */
-.trips {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 60px 24px 80px;
-  flex: 1;
-}
-.trips h2 {
-  font-family: var(--font-heading);
-  font-weight: 400;
-  font-size: 1.6rem;
-  color: var(--charcoal);
-  margin-bottom: 32px;
-  text-align: center;
-}
-.trip-card {
-  display: flex;
-  gap: 28px;
-  align-items: center;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  padding: 28px 32px;
-  margin-bottom: 20px;
-  text-decoration: none;
-  color: inherit;
-  transition: box-shadow 0.25s, transform 0.2s;
-}
-.trip-card:hover {
-  box-shadow: 0 8px 28px rgba(0,0,0,0.08);
-  transform: translateY(-2px);
-  text-decoration: none;
-}
-.trip-thumb {
-  width: 140px;
-  height: 95px;
-  border-radius: 6px;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-.trip-info { flex: 1; }
-.trip-info h3 {
-  font-family: var(--font-heading);
-  font-weight: 500;
-  font-size: 1.4rem;
-  color: var(--charcoal);
-  margin-bottom: 6px;
-}
-.trip-info .trip-meta {
-  font-size: 0.82rem;
-  color: var(--text-med);
-  font-weight: 300;
-  margin-bottom: 8px;
-}
-.trip-info .trip-desc {
-  font-size: 0.9rem;
-  color: var(--text-med);
-  font-weight: 300;
-  line-height: 1.6;
-}
-.trip-arrow {
-  font-size: 1.4rem;
-  color: var(--copper);
-  flex-shrink: 0;
-}
-
-@media (max-width: 600px) {
-  .trip-card { flex-direction: column; text-align: center; gap: 16px; }
-  .trip-thumb { width: 100%; height: 160px; }
-  .trip-arrow { display: none; }
-}
-
-/* FOOTER */
-footer {
-  text-align: center;
-  padding: 28px 24px;
-  border-top: 1px solid var(--line-soft);
-  font-size: 0.75rem;
-  color: var(--text-light);
-  font-weight: 300;
-  letter-spacing: 0.04em;
-}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:linear-gradient(#0c223322,#06182955 43%,#031423ac),url("/travel/portugal-2026/images/Ponta.jpg") 53% 50%/cover no-repeat #143246;color:white;text-align:center;font:16px system-ui,sans-serif}
+main{width:min(82vw,430px);margin-top:12vh;text-shadow:0 2px 16px #061629aa}
+small{font-weight:600;letter-spacing:.35em;font-size:11px}
+h1{font:normal clamp(42px,9vw,68px)/1.12 Georgia,serif;letter-spacing:-.045em;margin:9px 0 28px}
+form{display:flex;align-items:center;padding:6px 6px 6px 21px;max-width:350px;margin:auto;background:#fffdf7fa;border-radius:40px;box-shadow:0 7px 30px #00142542}
+input,button{border:0;background:none;color:#173a4a;font:inherit}
+input{min-width:0;flex:1;padding:10px 0;outline:none}
+form:focus-within{outline:2px solid white;outline-offset:4px}
+button{background:#15505a;color:white;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+button:hover{background:#216e77}
+p{min-height:2.8em;font-size:15px;font-weight:500}
 </style>
-</head>
-<body>
-
-<header class="hero">
-  <div class="hero-eyebrow">Kibera Family</div>
-  <h1><em>Travel</em></h1>
-  <div class="hero-divider"></div>
-  <p class="hero-sub">Trip guides and itineraries</p>
-</header>
-
-<main class="trips">
-  <h2>Trips</h2>
-
-  <a href="south-pacific-2026/" class="trip-card">
-    <img src="south-pacific-2026/images/fiji.jpg" alt="South Pacific" class="trip-thumb">
-    <div class="trip-info">
-      <h3>South Pacific</h3>
-      <div class="trip-meta">Christmas 2026 &nbsp;·&nbsp; Dec 18 – Jan 2 &nbsp;·&nbsp; 5 Destinations</div>
-      <p class="trip-desc">Fakarava, Fiji, Aitutaki, Samoa, and Rangiroa — flights, resorts, dining, and activities compared for the whole family.</p>
-    </div>
-    <span class="trip-arrow">&rarr;</span>
-  </a>
-
-  <a class="trip-card" href="portugal-2026/">
-    <img class="trip-thumb" src="portugal-2026/images/Ponta.jpg" alt="Sea arches at Ponta da Piedade">
-    <div class="trip-info">
-      <h3>Portugal · The Algarve</h3>
-      <div class="trip-meta">Christmas 2026–27 &nbsp;·&nbsp; Tavira &amp; Lagos</div>
-      <p class="trip-desc">Walk the lanes of Tavira, cross the salt marsh by little train and see the sea arches of Lagos. Seven family outings with maps and places to eat.</p>
-    </div>
-    <span class="trip-arrow" aria-hidden="true">→</span>
-  </a>
-
-  <!-- Future trips go here — just add another trip-card block -->
-
+<main>
+<small>KIBERA FAMILY</small>
+<h1>Travel <i>Guides</i></h1>
+<form>
+<input type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required>
+<button aria-label="Unlock travel guides"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+</form>
+<p role="status"></p>
+<noscript>Enable JavaScript to unlock the guides.</noscript>
 </main>
-
-<footer>Kibera Family Travel</footer>
-
-</body>
+<script id="sealed" type="application/json">{"salt": "eJkh6AY/HNiCVqGbjxy4tQ==", "iterations": 600000, "iv": "ImYP/H+Cv6nc417m", "data": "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"}</script>
+<script>
+(()=>{
+ const {salt,iv,data,iterations}=JSON.parse(document.getElementById('sealed').textContent);
+ const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+ const slot='travel:'+salt, form=document.querySelector('form'), field=form.querySelector('input'), status=document.querySelector('p');
+ async function unlock(saved){
+   if(form.inert)return;
+   form.inert=true;
+   let page;
+   try{
+     const subtle=crypto.subtle;
+     let bytes;
+     if(saved)bytes=decode(saved);
+     else{
+       const pass=await subtle.importKey('raw',new TextEncoder().encode(field.value),'PBKDF2',false,['deriveBits']);
+       bytes=new Uint8Array(await subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations,salt:decode(salt)},pass,256));
+     }
+     const key=await subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+     page=new TextDecoder().decode(await subtle.decrypt({name:'AES-GCM',iv:decode(iv)},key,decode(data)));
+     try{sessionStorage.setItem(slot,btoa(String.fromCharCode(...bytes)))}catch{}
+   }catch(e){
+     form.inert=false;
+     if(!saved){
+       status.textContent=e.name==='OperationError'?'Incorrect password. Try again.':'Unable to unlock. Use a modern browser over HTTPS.';
+       field.focus();field.select();
+     }
+     return;
+   }
+   field.value='';
+   document.open();
+   document.write(page);
+   document.close();
+ }
+ form.onsubmit=e=>{e.preventDefault();status.textContent='';unlock()};
+ let saved;
+ try{saved=sessionStorage.getItem(slot)}catch{}
+ if(saved)unlock(saved);
+})();
+</script>
 </html>
