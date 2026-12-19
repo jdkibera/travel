@@ -13,3 +13,19 @@ for page in pages:
         missing.append(page.parent.name)
 assert not missing, f"Missing shared Home navigation: {missing}"
 print(f"Home navigation verified for {len(pages)} guides")
+
+# The private pages reference the same public, data-free day component.
+dated = 0
+for page in pages:
+    html = page.read_text()
+    if 'class="disclose' not in html and 'id="day-links"' not in html:
+        continue
+    dated += 1
+    for tag in ('<link rel="stylesheet" id="day-links-style" href="../day-links.css">',
+                '<script id="day-links" src="../day-links.js"></script>'):
+        assert html.count(tag) == 1, f"{page.parent.name} needs {tag}"
+    assert 'function formattedDay(' not in html, f"Stale inline day template in {page.parent.name}"
+if dated:
+    for asset in ('day-links.css', 'day-links.js'):
+        assert (Path(__file__).resolve().parents[1] / asset).stat().st_size > 0
+print(f"Shared day template verified for {dated} guides")
