@@ -69,6 +69,11 @@
       if (node.nodeType!==1) return document.createTextNode('');
       const tag = node.localName;
       const out = document.createElement(['a','b','i','em','strong','p','br','div','h2','h3','h4','ul','ol','li','small','span','dt','dd'].includes(tag)?tag:'div');
+      if (node.matches('.sep')) {
+        out.style.color='#ae805e';
+        out.textContent=' · ';
+        return out;
+      }
       if (tag==='a' && /^(https?:|mailto:|tel:)$/.test(node.protocol)) {
         out.href=node.href;
         out.style.cssText='color:#286079;text-decoration:underline';
@@ -123,8 +128,11 @@
     const date=cell(header,'color:#955730;font-weight:bold;width:21%;padding:5px 4px 9px 0');
     date.textContent=button.querySelector('time').textContent;
     cell(header,'font-size:22px;line-height:1.2;padding-bottom:10px').textContent=button.querySelector('.headline').textContent;
+    // Copy visual gaps as text so they survive email and plain-text paste.
+    const markers=[...button.querySelectorAll('.day-markers > .day-marker')]
+      .map(marker=>marker.textContent.trim()).filter(Boolean);
     cell(header,'color:#955730;font-size:11px;text-transform:uppercase;text-align:right;width:22%;padding-top:6px').textContent=
-      button.querySelector('.day-markers,small')?.textContent.trim() || '';
+      markers.join(' · ') || button.querySelector('.day-markers,small')?.textContent.trim() || '';
     for (const line of row(button).querySelectorAll('.quick-line')) {
       const tr=summary.insertRow();
       cell(tr,'font:bold 11px Georgia,serif;color:#596672;text-transform:uppercase;letter-spacing:1px;padding:6px 3px 5px 0').textContent=line.querySelector('dt').textContent;
