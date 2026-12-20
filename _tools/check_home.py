@@ -21,6 +21,9 @@ for page in pages:
     if 'class="disclose' not in html and 'id="day-links"' not in html:
         continue
     dated += 1
+    # Accept both normal and deferred loading of the shared date script.
+    html = html.replace('<script id="day-links" src="../day-links.js" defer></script>',
+                        '<script id="day-links" src="../day-links.js"></script>')
     for tag in ('<link rel="stylesheet" id="day-links-style" href="../day-links.css">',
                 '<script id="day-links" src="../day-links.js"></script>'):
         assert html.count(tag) == 1, f"{page.parent.name} needs {tag}"
