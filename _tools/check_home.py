@@ -18,17 +18,21 @@ print(f"Home navigation verified for {len(pages)} guides")
 dated = 0
 for page in pages:
     html = page.read_text()
-    if 'class="disclose' not in html and 'id="day-links"' not in html:
+    head = html.split("</head>",1)[0]
+    shared = '<link rel="stylesheet" href="../guide.css">'
+    assert head.count(shared) == html.count(shared) == 1, f"Missing shared CSS in {page.parent.name}"
+    assert not re.search(r"<style\b",html,re.I), f"Local stylesheet in {page.parent.name}"
+    for link in re.findall(r"<link\b[^>]*>",html,re.I):
+        if 'stylesheet' in link.lower():
+            assert re.search(r'href="(?:\.\./(?:guide|day-links)\.css"|https://fonts\.googleapis\.com/)',link), f"Unexpected stylesheet in {page.parent.name}"
+    if 'class="comparison"' in head and 'class="disclose' not in html:
         continue
     dated += 1
-    # Accept both normal and deferred loading of the shared date script.
-    html = html.replace('<script id="day-links" src="../day-links.js" defer></script>',
-                        '<script id="day-links" src="../day-links.js"></script>')
     for tag in ('<link rel="stylesheet" id="day-links-style" href="../day-links.css">',
-                '<script id="day-links" src="../day-links.js"></script>'):
-        assert html.count(tag) == 1, f"{page.parent.name} needs {tag}"
+                '<script id="day-links" src="../day-links.js" defer></script>'):
+        assert head.count(tag) == html.count(tag) == 1, f"{page.parent.name} needs {tag} in head"
     assert 'function formattedDay(' not in html, f"Stale inline day template in {page.parent.name}"
 if dated:
-    for asset in ('day-links.css', 'day-links.js'):
+    for asset in ('guide.css', 'day-links.css', 'day-links.js'):
         assert (Path(__file__).resolve().parents[1] / asset).stat().st_size > 0
 print(f"Shared day template verified for {dated} guides")
