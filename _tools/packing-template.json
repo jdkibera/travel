@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "categories": {
+    "Tops": "4 tops",
+    "Bottoms": "3 bottoms",
+    "Outerwear": "1 jacket",
+    "Layers": "1 sweater",
+    "Shoes": "1 pair of sneakers",
+    "Socks": "4 pairs of socks",
+    "Head": "1 hat",
+    "Eyewear": "Sunglasses",
+    "Underwear": "5 pairs of underwear",
+    "Sleepwear": "Pajamas",
+    "Dinner": "1 dinner outfit",
+    "Water": "Swimsuit",
+    "Accessories": "Day bag",
+    "Personal": "Toothbrush"
+  },
+  "shared": [
+    "Travel documents",
+    "Snack bag",
+    "Medication kit",
+    "Chargers",
+    "Toiletries",
+    "Sunscreen",
+    "Wipes",
+    "Laundry bag",
+    "Refillable bottles",
+    "First aid kit",
+    "Books & games",
+    "Power bank",
+    "Spare bags",
+    "Headphones"
+  ]
+}

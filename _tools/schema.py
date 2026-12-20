@@ -246,7 +246,7 @@ def day(d,categories):
 
 def trip(t,groups):
     fields(t,'version title browserTitle eyebrow dates party status photo alt intro routeName routeCaption card '
-             'places lodging meals options resources tables credits notices links days charts')
+             'places lodging meals options resources tables credits notices links days charts packing')
     require(type(t['version']) is int and t['version']==1,'Record version')
     for name in ('title','browserTitle','eyebrow','dates','party','status','alt','intro','routeName'):
         text(t[name],name in ('title','browserTitle'))
@@ -257,6 +257,8 @@ def trip(t,groups):
     photo(t['card']['photo'])
     for k in ['name','when','description','alt']:
         text(t['card'][k], k=='name')
+    import packing
+    packing.validate(t['packing'])
     fields(t['links'],'sheet tripit maps')
     for u in t['links'].values():
         url(u)
@@ -288,7 +290,7 @@ def trip(t,groups):
     dates=[d['date'] for d in t['days']]
     require(all((date(b)-date(a)).days==1 for a,b in zip(dates,dates[1:])),'Dates not consecutive')
     aliases={}
-    reserved={'map','stays','top','main','resources','journey-switch','journey-content','dialog-heading'}
+    reserved={'map','stays','packing','top','main','resources','journey-switch','journey-content','dialog-heading'}
     for d in t['days']:
         iso=d['date']
         when=date(iso)
@@ -324,4 +326,9 @@ def read_sources(folder):
             trip(result[slug],g[slug])
         except Exception as exc:
             raise ValueError('Record failed validation for '+slug+' — '+str(exc)) from exc
+    books=[sheet_ref(t['packing']['sheet'])[0] for t in result.values()]
+    require(len(set(books))==len(books),'Each trip needs its own packing workbook')
+    main_books={sheet_ref(url)[0] for t in result.values()
+                for url in [t['links']['sheet'], *[day['sheet'] for day in t['days']]] if url}
+    require(not main_books.intersection(books),'Packing workbook must be separate from itinerary')
     return result,policy

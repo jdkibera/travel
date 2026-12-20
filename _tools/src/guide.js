@@ -70,6 +70,7 @@ function guidePage(data) {
     ['today',today],
     ['map',show(button('','Map & places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
     ['stays',show(button('','Stays & meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
+    ['packing',link('Packing list','#packing')],
     ['print',button('','Print',()=>window.print())],
     ['maps',link('Google Maps ↗',data.links.maps)],
     ['tripit',link('TripIt ↗',data.links.tripit)],
@@ -115,7 +116,7 @@ function guidePage(data) {
     selected=index;
     if(selected!==null) rows[selected].expanded(true);
     const url=address(selected);
-    if(location.href!==url) {
+    if(mode!=='preserve' && location.href!==url) {
       if(mode==='push') history.pushState(null,'',url);
       else history.replaceState(null,'',url);
     }
@@ -124,9 +125,12 @@ function guidePage(data) {
   function restore() {
     const key=(location.hash.slice(1)||location.pathname.slice(urlRoot.pathname.length))
       .replace(/\/?index\.html$/,'').replace(/\/$/,'').toLowerCase();
-    if (overlay.host.open && !['map','stays'].includes(key)) overlay.dismiss();
+    const isDialog=['map','stays','packing'].includes(key);
+    if (overlay.host.open && (!isDialog || overlay.host.dataset.pane!==key)) overlay.dismiss();
     if(legacy.has(key)) select(legacy.get(key),true,'replace');
-    else if(key==='map'||key==='stays') {
+    else if(isDialog) {
+      const path=location.pathname.slice(urlRoot.pathname.length).replace(/\/$/,'').toLowerCase();
+      if (legacy.has(path) && selected!==legacy.get(path)) select(legacy.get(path),false,'preserve');
       if (!overlay.host.open) overlay.open(key,toolbar.querySelector('[data-action='+key+']'));
     } else if(!key || /^[a-z]{3}\d{1,2}$/.test(key)) {
       select(null,true,'replace');
@@ -139,6 +143,13 @@ function guidePage(data) {
     const anchor=event.target.closest('a[href^="#"]');
     if(!anchor)return;
     const key=anchor.hash.slice(1);
+    if(key==='packing'){
+      if (event.altKey||event.metaKey||event.ctrlKey||event.shiftKey) return;
+      event.preventDefault();
+      history.replaceState(null,'',location.pathname+location.search+'#packing');
+      overlay.open('packing',anchor);
+      return;
+    }
     if (legacy.has(key)) {
       event.preventDefault();
       overlay.dismiss();

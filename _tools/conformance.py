@@ -78,7 +78,7 @@ def _expected(slug, trip, registry):
             filters.append(dict(label=name, dates=[d["date"] for d in days if name in d[kind]]))
     filters.append(dict(label="", dates=[d["date"] for d in days if d["transport"]]))
     return dict(path="/travel/" + slug + "/", labels=labels, rows=rows, filters=filters,
-                title=trip["title"], intro=trip["intro"], links=trip["links"],
+                packing=trip['packing'], title=trip["title"], intro=trip["intro"], links=trip["links"],
                 routeName=trip['routeName'] or 'The journey',
                 chartLabels=[c['title'] for c in trip['charts'] if not c['option']],
                 options=[dict(name=o['name'],figures=[c['title'] for c in trip['charts'] if c['option']==o['id']],
@@ -319,12 +319,13 @@ _PROBE = r"""spec => {
       if (f.label) check(text(e)===norm(f.label),'filter order');
     });
     const expected = {today:todayIndex()>=0,map:spec.pins.length,stays:spec.stays.length,
-      print:true,maps:spec.links.maps,tripit:spec.links.tripit,sheet:spec.links.sheet,count:dated};
+      packing:true,print:true,maps:spec.links.maps,tripit:spec.links.tripit,sheet:spec.links.sheet,count:dated};
     check(same([...bar.children].map(e=>e.dataset.action),Object.keys(expected)), 'toolbar order');
     for (const [name,yes] of Object.entries(expected)) {
       const e=tool(name);
       present(e,yes,name);
-      if (name in spec.links) {
+      if (name==='packing') check(e.matches('a[href="#packing"]') && text(e)==='Packing list','packing link');
+      else if (name in spec.links) {
         check(e.matches('a') && (yes ? e.getAttribute('href')===yes : !e.hasAttribute('href')),
               'toolbar destination');
       } else if (name!=='count') check(e.matches('button'),'toolbar control');
@@ -692,9 +693,60 @@ def _dialog(page, test, kind, i=-1):
         test("dismiss")
 
 
+def _packing(page, spec, stats):
+    # Start through the toolbar. Validate the whole visible record, including trips without dates.
+    button=page.locator('[data-action="packing"]')
+    button.click()
+    pane=page.locator('dialog[open] .pack-pane')
+    pane.wait_for()
+    pack=spec['packing']
+    _require(page.url.endswith('#packing') and pane.locator('h3').inner_text()==pack['title'] and
+             pane.locator('.pack-actions a').first.get_attribute('href')==pack['sheet'] and
+             pane.locator('.pack-qr').get_attribute('href')=='https://kibera.com'+spec['path']+'#packing',
+             'packing title or links')
+    values=pane.evaluate('''node=>[...node.querySelectorAll('.pack-group')].map(g=>[
+      g.querySelector('h4').firstChild.textContent,
+      [...g.querySelectorAll('label')].map(l=>[l.querySelector('.pack-name').lastChild.textContent,
+        l.querySelector('input').checked,l.querySelector('input').getAttribute('aria-label')])])''')
+    _require(values==[[g['name'],[[v['label'],v['checked'],' · '.join(filter(None,[g['name'],v['category'],v['label']]))]
+                       for v in g['items']]] for g in pack['groups']],
+             'packing workbook projection')
+    _require(pane.evaluate('node=>node.scrollWidth<=node.clientWidth+1'),'packing overflow')
+    box=pane.locator('input').first
+    state=box.is_checked()
+    box.press('Space')
+    _require(box.is_checked()!=state,'packing toggle')
+    page.keyboard.press('Escape')
+    page.wait_for_function('!location.hash && !document.querySelector("dialog").open')
+    _require(button.evaluate('e=>document.activeElement===e'),'packing return focus')
+    button.click()
+    _require(box.is_checked()!=state,'lost packing state')
+    box.press('Space')
+    pane.locator('select').select_option('0')
+    _require(pane.locator('.pack-group:visible').count()==1,'packing person filter')
+    before=page.evaluate('window.__releaseSink.prints')
+    pane.locator('.pack-print').click()
+    _require(page.evaluate('window.__releaseSink.prints')==before+1, 'packing print')
+    page.emulate_media(media='print')
+    _require(pane.locator('.pack-name:visible').count()==sum(len(g['items']) for g in pack['groups'])
+             and not page.locator('main').is_visible() and pane.locator('.pack-qr svg').is_visible(),
+             'packing print inventory')
+    if page.context.browser.browser_type.name=='chromium' and page.viewport_size['width']==1280:
+        for paper in ('Letter','A4'):
+            raw=page.pdf(format=paper,margin={k:'0.4in' for k in ('left','top','right','bottom')})
+            _require(len(re.findall(rb'/Type\s*/Page(?!s)\b',raw))==1,'packing exceeds one page on '+paper)
+            stats['packing_pages']=stats.get('packing_pages',0)+1
+    page.emulate_media(media='screen')
+    pane.locator('select').select_option('all')
+    pane.locator('.pack-close').click()
+    page.wait_for_function('!location.hash && !document.querySelector("dialog").open')
+    stats['packing_checks']=stats.get('packing_checks',0)+1
+
+
 def _screen(page, spec, styles, stats):
     test = _probe(page, spec)
     test("initial")
+    _packing(page, spec, stats)
     rows = spec["rows"]
     for i in range(len(rows)):
         test("collapsed", i)
@@ -833,6 +885,13 @@ def _session(browser, root, origin, local, specs, password, widths, stats, stage
     # URL resolution and the simulated local clock are independent of layout.
     # Use a fresh tab per guide so the synthetic clock cannot leak into another.
     for number, spec in enumerate(specs, 1):
+        stage[0] = f"packing link guide {number}"
+        tab=context.new_page()
+        _load(tab,origin+spec["path"][len("/travel/"):]+"#packing",password,"dialog[open] .pack-pane")
+        _require(tab.locator('.pack-pane h3').inner_text()==spec["packing"]["title"],"wrong packing deep link")
+        tab.close()
+        stats["packing_links"]=stats.get("packing_links",0)+1
+        _require(not errors, ", ".join(sorted(errors)))
         if not spec["rows"]:
             continue
         stage[0] = f"direct navigation guide {number}"
@@ -882,7 +941,8 @@ def run(root, records, registry, password, base=None, widths=(1280, 390, 320)):
                 browser.close()
         _require(stats["screens"] == len(specs)*len(widths) and
                  stats["day_checks"] == stats["dates"]*len(widths) and
-                 stats["direct_links"] == stats["dates"], "incomplete coverage")
+                 stats["direct_links"] == stats["dates"] and stats["packing_checks"]==stats["screens"]
+                 and stats["packing_links"]==len(specs), "incomplete coverage")
         return stats
     except ConformanceError as exc:
         failure = str(exc)

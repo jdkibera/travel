@@ -1,6 +1,7 @@
 async function start(){
  let sealed=document.getElementById('sealed').textContent;
- if (!sealed) {
+ const dayEntry=!sealed;
+ if (dayEntry) {
    const url = new URL(location.href);
    url.pathname = url.pathname.replace(/\/(index\.html)?$/,'');
    history.replaceState(null,'',url);
@@ -38,6 +39,14 @@ async function start(){
    field.value='';
    const model=JSON.parse(page);
    if(model.version!==2) throw Error('Guide update needed');
+   // A cached v2 overview without packing may briefly accompany a new date gate.
+   // Open that overview with its own matching bundle and its existing date alias.
+   if(dayEntry && model.kind==='guide' && !model.data.packing) {
+     const overview=new URL('./',location.href);
+     overview.hash=location.pathname.split('/').pop();
+     location.replace(overview.href);
+     return;
+   }
    document.body.className='';
    if(model.kind==='catalog') indexPage(model.cards);
    else if(model.kind==='guide') guidePage(model.data);

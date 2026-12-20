@@ -17,6 +17,7 @@ import schema
 from schema import require, encoded
 import conformance
 import travel
+import packing
 
 
 def fixture():
@@ -49,9 +50,19 @@ def fixture():
             policy['assignments'][key]=kind
             trips[key]=dict(version=1,title='The River',browserTitle='River',eyebrow='Field notes',
                 dates='January',party='',status='',photo='',alt='',intro='A walk beside the river.',
+                packing=packing.matrix('https://docs.google.com/spreadsheets/d/'+key+'/edit#gid=0',
+                  [['','River packing list'], *packing.starter(['Traveler'])]),
                 routeName='',routeCaption=[],card=card,places=[place],lodging=[fact] if kind=='ski' else [],
                 meals=[fact] if kind=='standard' else [],options=[],resources=[],tables=[],credits=[],
                 notices=[],links=dict(sheet='',tripit='',maps=''),days=days,charts=[])
+    for suffix in ('alpha','beta'):
+        slug='undated-'+suffix
+        trip=deepcopy(trips['standard-'+suffix])
+        trip.update(days=[],places=[],meals=[],intro='',options=[dict(
+            id='island',name='Island',photo='',lines=[],links=[],weather=[],hotels=[],places=[])])
+        trip['packing']['sheet']='https://docs.google.com/spreadsheets/d/'+slug+'/edit#gid=0'
+        policy['assignments'][slug]='standard'
+        trips[slug]=trip
     return trips,policy
 
 
@@ -76,6 +87,11 @@ def admission():
         lambda t:t['days'][1].update(legacy=['jan1']),
         lambda t:t['days'][1].update(legacy=['map']),
         lambda t:t.update(template='one-off'),
+        lambda t:t['packing'].update(css='wrong'),
+        lambda t:t['packing']['groups'][0]['items'][0].update(checked='false'),
+        lambda t:t['packing']['groups'][0].update(name='Extra'),
+        lambda t:t['packing'].update(sheet='https://example.org/'),
+        lambda t:t['days'][0].update(legacy=['packing']),
         lambda t:t.update(type='ski'),
         lambda t:t.update(links={**t['links'],'maps':'javascript:void(0)'}),
         lambda t:t.update(title='<style>body{display:none}</style>'),
@@ -101,7 +117,17 @@ def admission():
                   {'types':{**policy['types'],'standard':['do','do','see']}},
                   {'css':'color'}, {'version':0}]:
         reject(lambda: schema.registry({**policy,**other},list(records)))
-    return len(bad)+8
+    sheet=trip['packing']['sheet']
+    rows=[['','List'],['Category','New name','✓','New header'],['Tops','Sweater',True,'Raincoat'],
+          ['New category','Fleece',False,'']]
+    test=packing.matrix(sheet,rows)
+    require(test['groups'][1]['name']=='New header' and test['groups'][0]['items']==[
+        dict(category='Tops',label='Sweater',checked=True),dict(category='New category',label='Fleece',checked=False)],
+        'Lost workbook refinements')
+    reject(lambda:packing.matrix(sheet,[rows[0],['Category','Name','✓',''],rows[2]]))
+    reject(lambda:packing.matrix(sheet,[rows[0],rows[1],['Tops','<b>shirt</b>']]))
+    reject(lambda:packing.from_readback(dict(spreadsheetId='wrong',sheetId=0,values=rows),sheet))
+    return len(bad)+11
 
 
 def offline(root,library,records,policy):
@@ -132,6 +158,11 @@ def offline(root,library,records,policy):
 
 
 def compare(page,origin,secret,records,registry):
+    def capture():
+        page.mouse.move(0,0)
+        page.evaluate('''async()=>{window.scrollTo(0,0); await document.fonts.ready;
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))) }''')
+        return page.screenshot(full_page=True,animations='disabled')
     pairs=0
     for width in (320,390,767,768,769,1280):
         page.set_viewport_size(dict(width=width,height=850))
@@ -144,9 +175,7 @@ def compare(page,origin,secret,records,registry):
                 probe=conformance._probe(page, dict(conformance._expected(key,trip,registry),local=True))
                 probe('initial')
                 require(page.locator('.entry.transition').count()==1, 'Location order changed styling')
-                page.mouse.move(0,0)
-                page.evaluate('document.fonts.ready')
-                screen=page.screenshot(full_page=True,animations='disabled')
+                screen=capture()
                 if baseline is not None:
                     require(screen==baseline,f'Identity changed pixels at {width} for {kind}')
                     pairs+=1
@@ -157,6 +186,14 @@ def compare(page,origin,secret,records,registry):
                         probe('open',i)
                         probe('close',i)
                     page.evaluate('scrollTo(0,0)')
+        shots=[]
+        for suffix in ('alpha','beta'):
+            slug='undated-'+suffix
+            conformance._load(page,origin+slug+'/',secret,'.toolbar')
+            conformance._probe(page,dict(conformance._expected(slug,records[slug],registry),local=True))('initial')
+            shots.append(capture())
+        require(shots[0]==shots[1], f'Undated comparison changed with identity at {width}')
+        pairs+=1
     # Reuse the last page. All mutations must trip the independent checker.
     changes=[
       ("document.querySelector('main').append(document.querySelector('.toolbar'))",'initial',-1),
@@ -185,7 +222,10 @@ def run(site):
             shutil.copyfile(site/name,root/name)
         secret=offline(root,folder/'facts',records,policy)
         origin='http://127.0.0.1/travel/'
-        browser=pw.chromium.launch(channel='chrome',args=['--host-resolver-rules=MAP * ~NOTFOUND'])
+        # Use one software rasterizer for the byte-exact screenshots. Parallel GPU tiles
+        # can round the same gradient differently even on consecutive identical pages.
+        browser=pw.chromium.launch(channel='chrome',args=['--host-resolver-rules=MAP * ~NOTFOUND',
+            '--disable-gpu','--num-raster-threads=1','--force-color-profile=srgb'])
         try:
             context=browser.new_context(service_workers='block',locale='en-US',reduced_motion='reduce')
             def respond(route):

@@ -49,7 +49,8 @@ function dialogs(data) {
   const stay=el('section','stay-pane',
     section('Stays',collection('div','facts',data.lodging,article)),
     section('Meals',collection('div','facts',data.meals,article)));
-  const host=attr(el('dialog','',el('div','dialog-head',title,close),map,stay),
+  const pack=packingList(data);
+  const host=attr(el('dialog','',el('div','dialog-head',title,close),map,stay,pack),
     {'aria-labelledby':title.id});
   let subset=[], opener;
   const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -79,6 +80,12 @@ function dialogs(data) {
   search.addEventListener('input',refresh);
   for(const ctrl of [region,category]) ctrl.addEventListener('change',refresh);
   host.addEventListener('close',()=>{
+    if (host.open) return;
+    if (location.hash==='#'+host.dataset.pane) {
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+    host.classList.remove('pack-open');
+    show(pack,false);
     show(map,false);
     show(stay,false);
     if (opener?.isConnected && !opener.closest('[hidden]')) opener.focus({preventScroll:true});
@@ -86,9 +93,13 @@ function dialogs(data) {
   });
   show(map,false);
   show(stay,false);
+  show(pack,false);
   function open(kind,source,pins=data.places) {
+    host.dataset.pane=kind;
+    host.classList.toggle('pack-open',kind==='packing');
+    show(pack,kind==='packing');
     opener=source;
-    title.textContent=kind==='map'?'Map & places':'Stays & meals';
+    title.textContent=kind==='packing'?'Packing list':kind==='map'?'Map & places':'Stays & meals';
     show(map,kind==='map');
     show(stay,kind==='stays');
     if(kind==='map') {

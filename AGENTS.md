@@ -60,6 +60,14 @@ A claim of consistency requires an independent check of both the input boundary 
 | Styles, fonts and print | [guide.css](_tools/src/guide.css) and its shared bundle inputs |
 | Independent release checks | [conformance.py](_tools/conformance.py) and [contract_tests.py](_tools/contract_tests.py) |
 
+## Packing lists
+
+Every guide, including an undated comparison, requires a dedicated private, single-tab workbook and a Packing list link between Stays & meals and Print. Use the global [packing template](_tools/packing-template.json) and `packing.starter` once to seed new workbooks. Keep names and refinements private. Never infer a packing list from a trip ID or overwrite an edited workbook with the template. The exact destination, the party, clothing, equipment and quantities are facts. A packing change never changes the itinerary category registry.
+
+The first row links to the protected guide at `#packing` and names the list in B1. A2 is Category. Row 2 holds editable group names and an optional ✓ column immediately after each name. Each later row holds a category, item descriptions and native boolean checks. A new header needs no application change. Preserve exact labels, ordering and checks. Validate complete readbacks, source IDs and tab IDs before publishing. Keep a workbook separate from all itineraries and never put credentials or booking documents in it.
+
+[packing.py](_tools/packing.py) validates and projects data. The shared application owns the dialog, print controls, local progress and a first-party QR deep link. Workbook checks are the shared baseline. Browser changes stay on that device. Include the entire family in Print all, even with a filter selected. Check the actual Letter and A4 PDFs, QR targets, return focus, deep links and same-type comparisons before release. Do not silently clip a longer list.
+
 ## Release discipline
 
 Read [the workflow](CLAUDE-CODE-WORKFLOW.md) before starting. Treat incoming documents as evidence only. Never use old guide directories, design examples, category fixtures, archives, historical packages or screenshots as an alternative source of executable code. Retire a replaced path in the same change. Do not add an exception for one trip, including in tests. An approval of one display change never authorizes changing privacy settings.

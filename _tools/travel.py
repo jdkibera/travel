@@ -10,12 +10,13 @@ import re
 from base64 import b64decode, b64encode
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import schema
+import packing
 from schema import require, encoded
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS/'src'
-SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'guide', 'unlock')
-STYLES = ('fonts', 'guide', 'geography', 'lock')
+SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'packing', 'guide', 'unlock')
+STYLES = ('fonts', 'guide', 'geography', 'packing', 'lock')
 MARKER = '<script id="sealed" type="application/json">'
 MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 
@@ -70,6 +71,7 @@ def models(records,policy):
     for slug,t in records.items():
         page = dict(t)
         page.pop('card')
+        page['packing']=packing.project(t['packing'],slug)
         charts=page.pop('charts')
         page['charts']=[c for c in charts if not c['option']]
         page['options']=[dict(o,charts=[c for c in charts if c['option']==o['id']]) for o in t['options']]
