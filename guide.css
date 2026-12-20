@@ -769,3 +769,24 @@ footer {
   .dest-overview { font-size: 1.08rem; }
 }
 }
+
+:where(html.town-maps) {
+.maps .flightpath{stroke:#8b4e35;stroke-dasharray:7 5;fill:none;stroke-width:2}
+.maps .map-key{font:18px Georgia;fill:#3e514c}
+.maps .major-label{font:25px Georgia;fill:#3c493b}
+.maps .map-small{font:13px Georgia;fill:#697362}
+.maps .coast{fill:#e8e0c9;stroke:#a39c7b;stroke-width:.8}
+.maps .pin{fill:#93552e;stroke:#fff;stroke-width:1.5}
+.detail-table{width:100%;border-collapse:collapse;font-size:15px;overflow-wrap:anywhere}
+.detail-table td,.detail-table th{padding:10px 8px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}
+.optional{margin-top:1rem}
+.optional summary{cursor:pointer}
+.photo-source{font-size:12px}
+@media(max-width:590px){
+.maps svg:first-child .map-small{display:none}
+.maps svg:first-child .major-label{font-size:40px}
+.maps svg:first-child .map-key{font-size:30px}
+.detail-table{font-size:13px}
+.detail-table th,.detail-table td{padding:7px 4px}
+}
+}

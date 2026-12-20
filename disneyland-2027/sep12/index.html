@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travel guide</title>
+<body><p>Opening guide…</p><a href="../">Open trip overview</a>
+<script>
+(async () => {
+  const url = new URL(location.href);
+  url.pathname = url.pathname.replace(/\/(index\.html)?$/, '');
+  history.replaceState(history.state,'',url);
+  const overview = new URL('./',url);
+  document.querySelector('a').href = overview.href;
+  try {
+    const response = await fetch(overview, {mode:'same-origin',redirect:'error'});
+    if (!response.ok) throw Error();
+    const html = await response.text();
+    if (!html.includes('<script id="sealed" type="application/json">')) throw Error();
+    document.open();
+    document.write(html);
+    document.close();
+  } catch {
+    document.querySelector('p').textContent='Could not load this day. Please retry or open the overview.';
+  }
+})();
+</script></body></html>
