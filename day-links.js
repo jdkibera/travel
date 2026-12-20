@@ -245,6 +245,14 @@
   }
   if (hosted && !location.hash && current() && !entries.has(current()))
     history.replaceState(null,'',address(''));
+  // Some guides collapse the previous row in their own click handler.
+  // Remember the switch before that happens, then scroll after layout changes.
+  const switches = new WeakSet();
+  window.addEventListener('click', event => {
+    if (restoring) return;
+    const target = event.target.closest('.entry .disclose');
+    if (target && !expanded(target) && visible().length) switches.add(event);
+  }, true);
   window.addEventListener('click', event => {
     if (restoring) return;
     const control = event.target.closest('.disclose,[data-fold],[data-collapse],#collapse,#today,[data-filter],#filters button');
@@ -255,7 +263,8 @@
       ids.find(id=>id!==previous) || ids[0];
     if (!key && !entries.has(previous) && !control.closest('.entry')) return;
     const button=entries.get(key);
-    const switched=button && [...entries.values()].some(b=>b!==button && expanded(b));
+    const switched=button && ((control===button && switches.has(event)) ||
+      [...entries.values()].some(b=>b!==button && expanded(b)));
     selectOnly(button);
     if (switched) {
       const active=row(button);
