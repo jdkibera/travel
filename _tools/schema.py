@@ -290,7 +290,7 @@ def trip(t,groups):
     dates=[d['date'] for d in t['days']]
     require(all((date(b)-date(a)).days==1 for a,b in zip(dates,dates[1:])),'Dates not consecutive')
     aliases={}
-    reserved={'map','stays','packing','top','main','resources','journey-switch','journey-content','dialog-heading'}
+    reserved={'map','stays','packing','top','main','resources','journey-switch','journey-content','dialog-heading','packing-heading'}
     for d in t['days']:
         iso=d['date']
         when=date(iso)

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "categories": {
     "Tops": "4 tops",
     "Bottoms": "3 bottoms",
@@ -31,5 +31,16 @@
     "Power bank",
     "Spare bags",
     "Headphones"
-  ]
+  ],
+  "categoryNames": {
+    "outerwear": "Outer",
+    "personal": "Bath",
+    "footwear": "Shoes"
+  },
+  "sharedNames": [
+    "Extra",
+    "Extras",
+    "Shared accessories"
+  ],
+  "defaultCategory": "Accessories"
 }

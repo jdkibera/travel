@@ -324,7 +324,7 @@ _PROBE = r"""spec => {
     for (const [name,yes] of Object.entries(expected)) {
       const e=tool(name);
       present(e,yes,name);
-      if (name==='packing') check(e.matches('a[href="#packing"]') && text(e)==='Packing list','packing link');
+      if (name==='packing') check(e.matches('a') && e.getAttribute('href')===spec.path+'packing' && text(e)==='Packing list','packing link');
       else if (name in spec.links) {
         check(e.matches('a') && (yes ? e.getAttribute('href')===yes : !e.hasAttribute('href')),
               'toolbar destination');
@@ -700,30 +700,57 @@ def _packing(page, spec, stats):
     pane=page.locator('dialog[open] .pack-pane')
     pane.wait_for()
     pack=spec['packing']
-    _require(page.url.endswith('#packing') and pane.locator('h3').inner_text()==pack['title'] and
+    import packing
+    model=packing.project(pack,spec['path'].strip('/').split('/')[-1])
+    _require(page.url.endswith(spec['path']+'packing') and pane.locator('h3').inner_text()==pack['title'] and
              pane.locator('.pack-actions a').first.get_attribute('href')==pack['sheet'] and
-             pane.locator('.pack-qr').get_attribute('href')=='https://kibera.com'+spec['path']+'#packing',
+             pane.locator('.pack-head .pack-print').is_visible() and
+             pane.locator('.pack-head .pack-qr').get_attribute('href')=='https://kibera.com'+spec['path']+'packing',
              'packing title or links')
-    values=pane.evaluate('''node=>[...node.querySelectorAll('.pack-group')].map(g=>[
-      g.querySelector('h4').firstChild.textContent,
-      [...g.querySelectorAll('label')].map(l=>[l.querySelector('.pack-name').lastChild.textContent,
+    people=[g for g in model['groups'] if not g['shared']]
+    shared=[g for g in model['groups'] if g['shared']]
+    expected=[]
+    for g in people+shared:
+        sections={}
+        for item in g['items']:
+            heading=item['heading']
+            row=[item['display'], ' · '+item['quantity'] if item['quantity'] else '', item['checked'],
+                 ' · '.join(['Everyone' if g['shared'] else g['name'],heading,item['label']])]
+            sections.setdefault(heading,[]).append(row)
+        expected.append([model['sharedHeading'] if g['shared'] else g['name'],
+                         [] if g['shared'] else list(sections),
+                         [row for entries in sections.values() for row in entries]])
+    values=pane.evaluate('''node=>[...node.querySelectorAll('.pack-group,.pack-shared')].map(g=>[
+      g.querySelector('h4').firstChild.textContent,[...g.querySelectorAll('h5')].map(h=>h.textContent),
+      [...g.querySelectorAll('label')].map(l=>[l.querySelector('.pack-name').firstChild.textContent,
+        l.querySelector('.pack-quantity')?.textContent||'',
         l.querySelector('input').checked,l.querySelector('input').getAttribute('aria-label')])])''')
-    _require(values==[[g['name'],[[v['label'],v['checked'],' · '.join(filter(None,[g['name'],v['category'],v['label']]))]
-                       for v in g['items']]] for g in pack['groups']],
-             'packing workbook projection')
+    _require(values==expected,'packing workbook projection')
+    _require(pane.locator('select option').all_text_contents()==['Everyone']+[g['name'] for g in people],
+             'packing traveler order')
+    _require(pane.evaluate('''node=>[...node.querySelectorAll('h5')].every(h=>
+        getComputedStyle(h).textTransform==='uppercase') && [...node.querySelectorAll('.pack-quantity')].every(q=>
+        getComputedStyle(q).fontStyle==='italic')'''),'packing typography')
+    def dismissed():
+        page.wait_for_function('p=>location.pathname===p && !location.hash && !document.querySelector("dialog").open',
+                               arg=spec['path'])
     _require(pane.evaluate('node=>node.scrollWidth<=node.clientWidth+1'),'packing overflow')
     box=pane.locator('input').first
     state=box.is_checked()
     box.press('Space')
     _require(box.is_checked()!=state,'packing toggle')
     page.keyboard.press('Escape')
-    page.wait_for_function('!location.hash && !document.querySelector("dialog").open')
+    dismissed()
     _require(button.evaluate('e=>document.activeElement===e'),'packing return focus')
     button.click()
     _require(box.is_checked()!=state,'lost packing state')
     box.press('Space')
-    pane.locator('select').select_option('0')
-    _require(pane.locator('.pack-group:visible').count()==1,'packing person filter')
+    if people:
+        pane.locator('select').select_option(index=1)
+        _require(pane.locator('.pack-group:visible').count()==1 and
+                 pane.locator('.pack-shared:visible').count()==len(shared) and
+                 pane.locator('.pack-name:visible').count()==sum(len(g['items']) for g in [people[0],*shared]),
+                 'packing person filter')
     before=page.evaluate('window.__releaseSink.prints')
     pane.locator('.pack-print').click()
     _require(page.evaluate('window.__releaseSink.prints')==before+1, 'packing print')
@@ -739,7 +766,8 @@ def _packing(page, spec, stats):
     page.emulate_media(media='screen')
     pane.locator('select').select_option('all')
     pane.locator('.pack-close').click()
-    page.wait_for_function('!location.hash && !document.querySelector("dialog").open')
+    dismissed()
+    page.mouse.move(0,0)
     stats['packing_checks']=stats.get('packing_checks',0)+1
 
 
@@ -886,10 +914,16 @@ def _session(browser, root, origin, local, specs, password, widths, stats, stage
     # Use a fresh tab per guide so the synthetic clock cannot leak into another.
     for number, spec in enumerate(specs, 1):
         stage[0] = f"packing link guide {number}"
-        tab=context.new_page()
-        _load(tab,origin+spec["path"][len("/travel/"):]+"#packing",password,"dialog[open] .pack-pane")
-        _require(tab.locator('.pack-pane h3').inner_text()==spec["packing"]["title"],"wrong packing deep link")
-        tab.close()
+        url=origin+spec["path"][len("/travel/"):]
+        for suffix in ("packing","#packing"):
+            # Use a fresh tab. A same-document hash navigation has no HTTP response.
+            tab=context.new_page()
+            _load(tab,url+suffix,password,"dialog[open] .pack-pane")
+            _require(tab.url==url+"packing" and tab.locator('.pack-pane h3').inner_text()==spec["packing"]["title"],
+                     "wrong packing deep link")
+            tab.locator('.pack-dismiss').click()
+            tab.wait_for_function("u=>location.href===u && !document.querySelector('dialog').open",arg=url)
+            tab.close()
         stats["packing_links"]=stats.get("packing_links",0)+1
         _require(not errors, ", ".join(sorted(errors)))
         if not spec["rows"]:

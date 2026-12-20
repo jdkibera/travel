@@ -35,7 +35,9 @@ function guidePage(data) {
     status.textContent=text;
     timer=setTimeout(()=>{status.textContent='';},2800);
   }
-  const overlay=dialogs(data);
+  const packing=link('Packing list',urlRoot.pathname+'packing');
+  let packingStatus='closed', packingEntry=null;
+  const overlay=dialogs(data,onPackingClose);
   const route=journey(data);
   const rows=days.map((d,i)=>{
     const pins=data.places.filter(p=>p.dates.includes(d.date));
@@ -70,7 +72,7 @@ function guidePage(data) {
     ['today',today],
     ['map',show(button('','Map & places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
     ['stays',show(button('','Stays & meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
-    ['packing',link('Packing list','#packing')],
+    ['packing',packing],
     ['print',button('','Print',()=>window.print())],
     ['maps',link('Google Maps ↗',data.links.maps)],
     ['tripit',link('TripIt ↗',data.links.tripit)],
@@ -122,32 +124,78 @@ function guidePage(data) {
     }
     if(focus) position(selected??old);
   }
+  const packingDay=state=>state?.packingDate ? legacy.get('day-'+state.packingDate)??null : null;
+  // A directory redirect can discard history.state and turn Back/Forward
+  // into full page loads. Carry only this entry's return context across it.
+  const packingKey='travel:packing:'+urlRoot.pathname;
+  window.addEventListener('pagehide',()=>{
+    if(packingStatus==='closed') return;
+    try {
+      sessionStorage.setItem(packingKey,JSON.stringify(packingEntry));
+    } catch {}
+  });
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(packingKey));
+    const navType=performance.getEntriesByType('navigation')[0]?.type;
+    if(location.href===packing.href) {
+      sessionStorage.removeItem(packingKey);
+      if(saved && !history.state && (navType==='reload' || navType==='back_forward')) {
+        history.replaceState(saved,'',packing.href);
+      }
+    } else if(navType==='back_forward' && saved?.packingBack && location.href===address(packingDay(saved))) {
+      packingStatus='closing';
+    }
+  } catch {}
+  function onPackingClose() {
+    if(packingStatus!=='open' || overlay.host.open || location.href!==packing.href) return;
+    if(packingEntry?.packingBack) {
+      // Rapid Back, Forward, Escape can queue two close events before popstate.
+      packingStatus='closing';
+      history.back();
+    } else {
+      // Direct links have no known previous guide entry.
+      packingStatus='closed';
+      select(selected,false,'replace');
+      packing.focus();
+    }
+  }
   function restore() {
-    const key=(location.hash.slice(1)||location.pathname.slice(urlRoot.pathname.length))
-      .replace(/\/?index\.html$/,'').replace(/\/$/,'').toLowerCase();
+    const clean=s=>s.replace(/\/?index\.html$/,'').replace(/\/$/,'').toLowerCase();
+    const path=clean(location.pathname.slice(urlRoot.pathname.length));
+    const key=clean(location.hash.slice(1))||path;
     const isDialog=['map','stays','packing'].includes(key);
+    const leavingPacking=packingStatus!=='closed' && key!=='packing';
+    packingStatus=key==='packing'?'open':'closed';
     if (overlay.host.open && (!isDialog || overlay.host.dataset.pane!==key)) overlay.dismiss();
-    if(legacy.has(key)) select(legacy.get(key),true,'replace');
+    if(legacy.has(key)) select(legacy.get(key),!leavingPacking,'replace');
     else if(isDialog) {
-      const path=location.pathname.slice(urlRoot.pathname.length).replace(/\/$/,'').toLowerCase();
-      if (legacy.has(path) && selected!==legacy.get(path)) select(legacy.get(path),false,'preserve');
+      if(key==='packing') {
+        // Keep the full date across reloads, even for repeated month/day routes.
+        const index=path==='packing' ? packingDay(history.state) : legacy.get(path)??null;
+        packingEntry={packingDate:days[index]?.date,packingBack:path==='packing' && !!history.state?.packingBack};
+        if(selected!==index) select(index,false,'preserve');
+        if(location.href!==packing.href) history.replaceState(packingEntry,'',packing.href);
+      } else if (legacy.has(path) && selected!==legacy.get(path)) select(legacy.get(path),false,'preserve');
       if (!overlay.host.open) overlay.open(key,toolbar.querySelector('[data-action='+key+']'));
     } else if(!key || /^[a-z]{3}\d{1,2}$/.test(key)) {
-      select(null,true,'replace');
+      select(null,!leavingPacking,'replace');
     }
+    if(leavingPacking && !isDialog) packing.focus();
   }
   applyFilter(0);
   window.addEventListener('popstate',restore);
   window.addEventListener('hashchange',restore);
   document.addEventListener('click',event=>{
-    const anchor=event.target.closest('a[href^="#"]');
+    const anchor=event.target.closest('a[href^="#"],a[data-action="packing"]');
     if(!anchor)return;
     const key=anchor.hash.slice(1);
-    if(key==='packing'){
-      if (event.altKey||event.metaKey||event.ctrlKey||event.shiftKey) return;
+    if(anchor===packing || key==='packing'){
+      if (event.defaultPrevented || event.button!==0 || event.altKey||event.metaKey||event.ctrlKey||event.shiftKey) return;
       event.preventDefault();
-      history.replaceState(null,'',location.pathname+location.search+'#packing');
-      overlay.open('packing',anchor);
+      if(location.href!==packing.href) {
+        history.pushState({packingDate:days[selected]?.date,packingBack:true},'',packing.href);
+      }
+      restore();
       return;
     }
     if (legacy.has(key)) {
@@ -168,6 +216,6 @@ function guidePage(data) {
     }
   });
   restore();
-  const first=selected;
-  document.fonts.ready.then(()=>{if(first!==null && first===selected) position(first);});
+  const first=document.activeElement===packing ? null : selected;
+  document.fonts.ready.then(()=>{if(first!==null && first===selected && !overlay.host.open) position(first);});
 }

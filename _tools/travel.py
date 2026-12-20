@@ -21,6 +21,14 @@ MARKER = '<script id="sealed" type="application/json">'
 MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 
 
+# Pinned, inert assets for browsers still holding the previous HTML. Rotate
+# at each bundle release. Only bundles() can supply assets to a new gate.
+CACHED_ASSETS = {
+    "assets/guide-fe709871b664d2ba2cdc.js": "fe709871b664d2ba2cdcb4f2063b19f84aa1a27c64fcc1d77e1a59b454010cc4",
+    "assets/guide-ca57d3f1ef5dc2314469.css": "ca57d3f1ef5dc2314469e0057de15e6afaea5cb7c195e4e7206b6cebb1e0e65f"
+}
+
+
 def bundles():
     js = []
     for name in SCRIPT:
@@ -80,6 +88,7 @@ def models(records,policy):
 
 
 def paths(slug,t):
+    yield f'{slug}/packing/index.html'
     if not t['days']:
         return
     for m,name in enumerate(MONTHS,1):
@@ -152,7 +161,7 @@ def compile_site(root, library, password, update):
     if update:
         # Scope cleanup to self-authenticating obsolete bundles in this build clone.
         for file in (root/'assets').glob('guide-*'):
-            if file.name in assets:
+            if file.name in assets or 'assets/'+file.name in CACHED_ASSETS:
                 continue
             sha=hashlib.sha256(file.read_bytes()).hexdigest()[:20]
             require(file.name in {f'guide-{sha}.css',f'guide-{sha}.js'},'Unknown generated asset')
@@ -163,6 +172,12 @@ def compile_site(root, library, password, update):
 
 def check_files(root,records,generated):
     approved=set(generated)|{'AGENTS.md','CLAUDE-CODE-WORKFLOW.md','assets/coast.jpg'}
+    for name,digest in CACHED_ASSETS.items():
+        file=root/name
+        if file.exists():
+            require(not file.is_symlink() and hashlib.sha256(file.read_bytes()).hexdigest()==digest,
+                    'Unexpected cached asset')
+            approved.add(name)
     for font in ('sourceserif4','cormorantgaramond'):
         approved.add('assets/fonts/'+font+'-license.txt')
         for face in ('italic','normal'):

@@ -6,13 +6,20 @@ from schema import require, fields, text
 from qrcodegen import QrCode
 
 
-def starter(travelers):
-    """Seed a new workbook. Once created, the workbook alone owns its content."""
+def template():
     t = schema.loads(Path(__file__).with_name('packing-template.json').read_bytes())
-    fields(t,'version categories shared')
-    require(t['version']==1 and travelers and t['categories'], 'Bad packing defaults')
-    schema.names([*travelers, 'Extra'])
-    rows = [['Category', *[x for name in [*travelers, 'Extra'] for x in (name,'✓')]]]
+    fields(t,'version categories shared categoryNames sharedNames defaultCategory')
+    require(t['version']==2 and t['categories'] and t['sharedNames'], 'Bad packing defaults')
+    return t
+
+
+def starter(travelers):
+    """Only seed new workbooks. Existing traveler order comes from the Sheet."""
+    t = template()
+    reserved={x.casefold() for x in t['sharedNames']}
+    require(travelers and not reserved.intersection(x.casefold() for x in travelers),'Invalid traveler')
+    schema.names(travelers)
+    rows = [['Category', *[x for name in [*travelers, t['sharedNames'][0]] for x in (name,'✓')]]]
     for i in range(max(len(t['categories']),len(t['shared']))):
         category, item = (list(t['categories'].items())+[('Shared','')]*len(t['shared']))[i]
         extra = t['shared'][i] if i < len(t['shared']) else ''
@@ -91,21 +98,45 @@ def from_readback(snapshot,sheet=None):
     return matrix(ref,snapshot['values'])
 
 
+def quantity(label):
+    """Recognize whole counts at either edge. Leave other wording and the original key intact."""
+    before=re.fullmatch(r'([1-9][0-9]*)\s+(.+)',label)
+    after=re.fullmatch(r'(.+?)(?:\s*[:·–—]\s*|\s+-\s*|\s+)([1-9][0-9]*)',label)
+    if before:
+        number,name=before.groups()
+        if re.match(r'(?:ml|liters?|oz|kg|g|lb|cm|mm|gb|mah|w)\b',name,re.I):
+            return label,''
+    elif after:
+        name,number=after.groups()
+        if re.search(r'\b(?:spf|size|model|type|factor|version)$',name,re.I):
+            return label,''
+    else:
+        return label,''
+    name=re.sub(r'^pairs?\s+of\s+(?=\S)', '', name.strip(), flags=re.I)
+    return name[:1].upper()+name[1:],number
+
+
 def project(pack,slug):
     """Generate a first-party deep link and QR from the verified route, never a supplied image."""
     schema.key(slug)
-    href='https://kibera.com/travel/'+slug+'/#packing'
+    config=template()
+    shared_names={x.casefold() for x in config['sharedNames']}
+    href='https://kibera.com/travel/'+slug+'/packing'
     q=QrCode.encode_text(href,QrCode.Ecc.MEDIUM)
     n=q.get_size()
     modules=[''.join('1' if q.get_module(x,y) else '0' for x in range(n)) for y in range(n)]
     groups=[]
     for group in pack['groups']:
+        shared=group['name'].casefold() in shared_names
         items=[]
         seen={}
         for item in group['items']:
             key=(item['category'],item['label'])
             seen[key]=seen.get(key,0)+1
             opaque=schema.digest([slug,pack['sheet'],group['name'],*key,seen[key]])
-            items.append(dict(item,key=opaque))
-        groups.append(dict(group,items=items))
-    return dict(pack,groups=groups,qr=modules,href=href)
+            display,amount=quantity(item['label'])
+            raw=item['category']
+            heading=config['defaultCategory'] if shared or not raw else config['categoryNames'].get(raw.casefold(),raw)
+            items.append(dict(item,key=opaque,display=display,quantity=amount,heading=heading))
+        groups.append(dict(group,items=items,shared=shared))
+    return dict(pack,groups=groups,qr=modules,href=href,sharedHeading=config['defaultCategory'])

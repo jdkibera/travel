@@ -51,7 +51,7 @@ def fixture():
             trips[key]=dict(version=1,title='The River',browserTitle='River',eyebrow='Field notes',
                 dates='January',party='',status='',photo='',alt='',intro='A walk beside the river.',
                 packing=packing.matrix('https://docs.google.com/spreadsheets/d/'+key+'/edit#gid=0',
-                  [['','River packing list'], *packing.starter(['Traveler'])]),
+                  [['','River packing list'], *packing.starter(['Traveler']),['Tops','T-shirt: 2',False]]),
                 routeName='',routeCaption=[],card=card,places=[place],lodging=[fact] if kind=='ski' else [],
                 meals=[fact] if kind=='standard' else [],options=[],resources=[],tables=[],credits=[],
                 notices=[],links=dict(sheet='',tripit='',maps=''),days=days,charts=[])
@@ -125,6 +125,15 @@ def admission():
         dict(category='Tops',label='Sweater',checked=True),dict(category='New category',label='Fleece',checked=False)],
         'Lost workbook refinements')
     reject(lambda:packing.matrix(sheet,[rows[0],['Category','Name','✓',''],rows[2]]))
+    for label in ('6 socks','6 pairs of socks','Socks: 6','Socks - 6','Socks · 6','Socks 6'):
+        require(packing.quantity(label)==('Socks','6'),'Packing count')
+    for label in ('SPF 50','100 ml sunscreen','3-in-1 jacket','USB-C','Size 6'):
+        require(packing.quantity(label)==(label,''),'Unexpected packing count')
+    sample=packing.project(packing.matrix(sheet,[rows[0],['Category','Person','✓','Extras'],
+        ['Outerwear','1 jacket',True,'Documents'],['Personal','Soap',False,'']]),first)
+    person,shared=sample['groups']
+    require([i['heading'] for i in person['items']]==['Outer','Bath'] and not person['shared']
+            and shared['shared'] and shared['items'][0]['heading']=='Accessories','Packing categories')
     reject(lambda:packing.matrix(sheet,[rows[0],rows[1],['Tops','<b>shirt</b>']]))
     reject(lambda:packing.from_readback(dict(spreadsheetId='wrong',sheetId=0,values=rows),sheet))
     return len(bad)+11
@@ -144,6 +153,9 @@ def offline(root,library,records,policy):
         (library/'records'/f'{k}.json').write_bytes(encoded(v))
     travel.build(root,library,secret)
     travel.verify(root,library,secret)
+    # A fresh gate must never depend on the cache bridge for an older page.
+    require(not any(Path(name).name in (root/'index.html').read_text() for name in travel.CACHED_ASSETS),
+            'Retired assets referenced')
     # Neither an extra page nor a modified gate may survive promotion.
     stray=root/'injected.html'
     stray.write_text('<p>alternate page</p>')
@@ -164,10 +176,11 @@ def compare(page,origin,secret,records,registry):
             await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))) }''')
         return page.screenshot(full_page=True,animations='disabled')
     pairs=0
+    packing_pairs=0
     for width in (320,390,767,768,769,1280):
         page.set_viewport_size(dict(width=width,height=850))
         for kind in registry['types']:
-            baseline=None
+            baseline=packing_baseline=None
             for suffix in ('alpha','beta'):
                 key=kind+'-'+suffix
                 trip=records[key]
@@ -180,6 +193,23 @@ def compare(page,origin,secret,records,registry):
                     require(screen==baseline,f'Identity changed pixels at {width} for {kind}')
                     pairs+=1
                 baseline=screen
+                page.locator('[data-action="packing"]').click()
+                page.locator('dialog[open] .pack-pane').wait_for()
+                if width==390 and suffix=='alpha':
+                    # Verify grouping independently with noncontiguous repeated categories.
+                    page.evaluate("document.fonts.ready")
+                    require(page.locator('.pack-group h5').first.text_content()=='Tops','First packing category')
+                    require(page.locator('.pack-group .pack-category').first.locator('.pack-name').all_text_contents()
+                            ==['Tops · 4','T-shirt · 2'],'Packing category or item order')
+                shot=page.screenshot(mask=[page.locator('.pack-qr')],animations='disabled')
+                if packing_baseline is not None:
+                    require(shot==packing_baseline,f'Packing pixels changed with identity at {width} for {kind}')
+                    packing_pairs+=1
+                packing_baseline=shot
+                page.locator('.pack-dismiss').click()
+                page.wait_for_function("p=>location.pathname===p && !document.querySelector('dialog').open",
+                                       arg='/travel/'+key+'/')
+                page.mouse.move(0,0)  # Compare default styles with the pointer off all controls.
                 if width==390 and suffix=='alpha':
                     for i in range(8):
                         probe('collapsed',i)
@@ -208,7 +238,7 @@ def compare(page,origin,secret,records,registry):
         probe=conformance._probe(page,dict(conformance._expected(key,trip,registry),local=True))
         page.evaluate(edit)
         reject(lambda:probe(phase,i))
-    return dict(pixel_pairs=pairs,ui_mutations=len(changes),day_combinations=24)
+    return dict(pixel_pairs=pairs,packing_pairs=packing_pairs,ui_mutations=len(changes),day_combinations=24)
 
 
 def run(site):

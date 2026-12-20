@@ -1,11 +1,10 @@
 // The sealed workbook snapshot supplies labels and initial checks. Browser changes
 // are private to an opaque per-item key. No name, item or sheet URL is stored.
-function packingList(data) {
+function packingList(data,dismiss) {
   const pack = data.packing;
   const progress = attr(el('span','pack-total'),{'aria-live':'polite'});
   const note = el('p','pack-note');
-  const normal = 'Checks stay in this browser. For shared changes, edit the workbook. It refreshes daily.';
-  note.textContent = normal;
+  note.textContent='Checks stay in this browser. Workbook changes sync hourly.';
   function unavailable() {
     note.textContent = 'Storage unavailable. Checks last until you leave this page. Use the workbook to save them.';
   }
@@ -13,15 +12,16 @@ function packingList(data) {
     {'aria-label':'Show packing list for'});
   const savedItems=new Map();
   const groups = pack.groups.map((group,index)=>{
-    filter.add(new Option(group.name,String(index)));
-    const count = el('span','pack-count');
-    const checks = [];
-    const counts=new Map();
-    for (const item of group.items) counts.set(item.label,(counts.get(item.label)||0)+1);
-    const list = el('ul','',group.items.map(item=>{
-      const input = attr(el('input'),{type:'checkbox',
-        'aria-label':[group.name,item.category,item.label].filter(Boolean).join(' · ')});
-      const context=counts.get(item.label)>1 && item.category ? item.category+' · ' : '';
+    const shared=group.shared;
+    if(!shared) filter.add(new Option(group.name,String(index)));
+    const count=el('span','pack-count');
+    const checks=[];
+    const sections=new Map();
+    for (const item of group.items) {
+      const category=item.heading;
+      if (!sections.has(category)) sections.set(category,el('ul'));
+      const input=attr(el('input'),{type:'checkbox',
+        'aria-label':[shared?'Everyone':group.name,category,item.label].join(' · ')});
       const key = 'travel.pack.v1.'+item.key;
       input.checked=item.checked;
       savedItems.set(key,{input,item});
@@ -41,16 +41,21 @@ function packingList(data) {
         } catch { unavailable() }
         update();
       });
-      return el('li','',el('label','',input,el('span','pack-mark'),el('span','pack-name',context,item.label)));
-    }));
-    const box=el('section','pack-group',el('h4','',group.name,count),list,
-      show(el('p','pack-empty','No items yet'),!checks.length));
-    return {box,count,checks};
+      const amount=item.quantity ? el('em','pack-quantity',' · '+item.quantity) : null;
+      sections.get(category).append(el('li','',el('label','',input,el('span','pack-mark'),
+        el('span','pack-name',item.display,amount))));
+    }
+    const content=Array.from(sections,([category,list])=>shared ? list :
+      el('section','pack-category',el('h5','',category),list));
+    const box=el('section',shared?'pack-shared':'pack-group',
+      el('h4','',shared?pack.sharedHeading:group.name,shared?el('small','','Shared'):null,count),
+      content,show(el('p','pack-empty','No items yet'),!checks.length));
+    return {box,count,checks,shared};
   });
   function update() {
     let n=0, total=0;
-    groups.forEach(({box,count,checks},i)=>{
-      const active=filter.value==='all' || String(i)===filter.value;
+    groups.forEach(({box,count,checks,shared},i)=>{
+      const active=shared || filter.value==='all' || String(i)===filter.value;
       box.classList.toggle('pack-other',!active);
       const packed=checks.filter(c=>c.checked).length;
       count.textContent=packed+' / '+checks.length;
@@ -82,16 +87,18 @@ function packingList(data) {
     if(bit==='1') squares.push('M'+(x+4)+' '+(y+4)+'h1v1h-1z');
   }));
   qr.append(attr(document.createElementNS(ns,'rect'),{width:size,height:size,fill:'white'}),
-    attr(document.createElementNS(ns,'path'),{d:squares.join(''),fill:'black'}));
+    attr(document.createElementNS(ns,'path'),{d:squares.join(''),fill:'currentColor'}));
   const heading=el('div','pack-head',
-    el('div','',el('h3','',pack.title),el('p','pack-dates',data.dates)),
-    link(qr,pack.href,'pack-qr'));
-  const excel=pack.sheet.split('/edit#')[0]+'/export?format=xlsx';
-  const actions=el('div','pack-actions',filter,progress,
+    el('div','pack-title',attr(el('h3','',pack.title),{id:'packing-heading'}),
+      el('p','pack-dates',data.dates)),
+    link(qr,pack.href,'pack-qr'),
     button('pack-print','Print all',()=>window.print()),
-    link('Workbook ↗',pack.sheet),link('Excel ↓',excel));
-  const pane=el('section','pack-pane',heading,actions,note,
-    el('div','pack-grid',groups.map(g=>g.box)),
-    button('pack-close text-link','Close packing list ↑',()=>pane.closest('dialog').close()));
-  return pane;
+    button('pack-dismiss text-link','Close',dismiss));
+  const excel=pack.sheet.split('/edit#')[0]+'/export?format=xlsx';
+  const actions=el('div','pack-actions',filter,progress,note,
+    el('div','pack-links',link('Workbook ↗',pack.sheet),link('Excel ↓',excel)));
+  return el('section','pack-pane',heading,actions,
+    el('div','pack-grid',groups.filter(g=>!g.shared).map(g=>g.box)),
+    groups.filter(g=>g.shared).map(g=>g.box),
+    button('pack-close text-link','Close packing list ↑',dismiss));
 }

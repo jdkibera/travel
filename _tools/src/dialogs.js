@@ -34,7 +34,7 @@ function atlas(points) {
   return svg;
 }
 
-function dialogs(data) {
+function dialogs(data, onPackingClose) {
   const title=attr(el('h2'),{id:'dialog-heading'});
   const close=button('text-link','Close',()=>host.close());
   const search=attr(el('input'),{type:'search',placeholder:'Find a place','aria-label':'Find a place'});
@@ -49,7 +49,7 @@ function dialogs(data) {
   const stay=el('section','stay-pane',
     section('Stays',collection('div','facts',data.lodging,article)),
     section('Meals',collection('div','facts',data.meals,article)));
-  const pack=packingList(data);
+  const pack=packingList(data,()=>host.close());
   const host=attr(el('dialog','',el('div','dialog-head',title,close),map,stay,pack),
     {'aria-labelledby':title.id});
   let subset=[], opener;
@@ -81,10 +81,12 @@ function dialogs(data) {
   for(const ctrl of [region,category]) ctrl.addEventListener('change',refresh);
   host.addEventListener('close',()=>{
     if (host.open) return;
-    if (location.hash==='#'+host.dataset.pane) {
+    if (host.dataset.pane==='packing') onPackingClose();
+    else if (location.hash==='#'+host.dataset.pane) {
       history.replaceState(null,'',location.pathname+location.search);
     }
     host.classList.remove('pack-open');
+    host.setAttribute('aria-labelledby',title.id);
     show(pack,false);
     show(map,false);
     show(stay,false);
@@ -97,6 +99,7 @@ function dialogs(data) {
   function open(kind,source,pins=data.places) {
     host.dataset.pane=kind;
     host.classList.toggle('pack-open',kind==='packing');
+    host.setAttribute('aria-labelledby',kind==='packing'?'packing-heading':title.id);
     show(pack,kind==='packing');
     opener=source;
     title.textContent=kind==='packing'?'Packing list':kind==='map'?'Map & places':'Stays & meals';
@@ -111,7 +114,7 @@ function dialogs(data) {
     }
     host.showModal();
     host.scrollTop=0;
-    close.focus();
+    (kind==='packing' ? pack.querySelector('.pack-dismiss') : close).focus({preventScroll:true});
   }
   function dismiss() {
     opener=null;
