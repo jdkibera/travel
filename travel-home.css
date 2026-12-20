@@ -1,4 +1,0 @@
-header .travel-home{position:absolute;z-index:2;left:clamp(12px,3vw,48px);top:6px;display:inline-flex;align-items:center;min-height:44px;padding:0 6px;gap:7px;color:white;font:500 13px/1.3 "Source Serif 4",Georgia,serif;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;text-shadow:0 1px 5px #142a42}
-header .travel-home:hover,header .travel-home:focus-visible{color:white;text-decoration:underline;text-underline-offset:4px}
-@media(max-width:700px){header .travel-home{top:0;left:8px;font-size:11px}}
-@media print{header .travel-home{display:none}}

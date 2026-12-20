@@ -1,0 +1,13 @@
+
+*{box-sizing:border-box}
+body.locked{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:linear-gradient(#0c223322,#06182955 43%,#031423ac),url("./coast.jpg") 53% 50%/cover no-repeat #143246;color:white;text-align:center;font:16px system-ui,sans-serif}
+.locked main{width:min(82vw,430px);margin-top:12vh;text-shadow:0 2px 16px #061629aa}
+.locked small{font-weight:600;letter-spacing:.35em;font-size:11px}
+.locked h1{font:normal clamp(42px,9vw,68px)/1.12 Georgia,serif;letter-spacing:-.045em;margin:9px 0 28px}
+.locked form{display:flex;align-items:center;padding:6px 6px 6px 21px;max-width:350px;margin:auto;background:#fffdf7fa;border-radius:40px;box-shadow:0 7px 30px #00142542}
+.locked input,.locked button{border:0;background:none;color:#173a4a;font:inherit}
+.locked input{min-width:0;flex:1;padding:10px 0;outline:none}
+.locked form:focus-within{outline:2px solid white;outline-offset:4px}
+.locked button{background:#15505a;color:white;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.locked button:hover{background:#216e77}
+.locked p{min-height:2.8em;font-size:15px;font-weight:500}

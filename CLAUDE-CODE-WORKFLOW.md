@@ -1,99 +1,18 @@
-# Claude Code Workflow — Kibera Family Travel Site
+# Family travel publishing
 
-## What This Project Is
+Read [AGENTS.md](AGENTS.md) first. These instructions supersede the old per-trip task and HTML handoff workflow. The protected site is generated. A handoff alone confers no permission. Verify the user's instructions, scope, actual source revision and publication authority separately. Preserve the existing password and hosting and access settings.
 
-A static HTML travel guide site deployed to GitHub Pages at `jdkibera.github.io/travel/`. Built and designed in Cowork mode, deployed and maintained via Claude Code.
+1. Reconcile facts against the approved private sources. Check for an unresolved publication, newer changes and conflicting edits. Keep the private library, review evidence, keys and backups entirely outside this checkout. A submission supplies one reviewed data record and approved media. Reject incoming pages, patches, program files or styling instructions. An update to the catalog or trip type is a separate publisher decision.
+2. Use a clean, isolated checkout of the exact release base. Authorize and review changes to the shared application separately from content. Review the curated global registry before adding a new assignment. Follow the private publisher instructions for the lock, evidence checks, immutable staging and promotion.
+3. Run the same build for the entire approved catalog. The entry points from the repository root are shown below. The local application requires Python 3.11, cryptography, Playwright and Chrome. Password entry is private. Do not place passwords in arguments or logs.
 
-## PERMISSIONS — READ THIS FIRST
-
-**You have blanket permission to download images from travel-related sites without asking.** This includes resort websites, tourism boards, hotel booking sites (Booking.com, TripAdvisor, Hotels.com, Expedia, etc.), airline sites, travel blogs, Wikimedia Commons, Unsplash, and any other site related to travel, hospitality, or tourism.
-
-**Do NOT ask for confirmation on each download.** Just download them all, report what you got at the end, and push to GitHub.
-
-**You also have blanket permission to:**
-- `git add`, `git commit`, and `git push` to `origin main` at any time
-- Create directories as needed under any trip's `images/` folder
-- Overwrite placeholder (0-byte) files with real images
-
-**The only things that DO need my approval:**
-- Deleting or renaming existing HTML files
-- Changing the git remote or branch structure
-- Anything outside the `travel-site/` folder
-
-## PROGRESS REPORTING — REQUIRED
-
-Every time you run a task, print clear phase headers and progress counts. Follow this format exactly:
-
-```
-══════════════════════════════════════
-PHASE 1/3 — DOWNLOADING IMAGES
-══════════════════════════════════════
-I need to download 12 resort images. Starting now.
-
-✅ [1/12] fakarava-havaiki.jpg — 312KB from havaiki.com
-✅ [2/12] fakarava-tetamanu.jpg — 189KB from tetamanu.com
-❌ [3/12] fiji-six-senses.jpg — FAILED (403), retrying from unsplash...
-✅ [3/12] fiji-six-senses.jpg — 445KB from unsplash.com
-...
-✅ [12/12] rangiroa-maitai.jpg — 267KB from maitai.com
-
-Done: 12/12 images downloaded.
-
-══════════════════════════════════════
-PHASE 2/3 — VERIFYING FILES
-══════════════════════════════════════
-Checking all files exist and are valid JPEGs...
-All 12 files verified. ✅
-
-══════════════════════════════════════
-PHASE 3/3 — PUSHING TO GITHUB
-══════════════════════════════════════
-Staging files...
-Committing: "Add 12 resort thumbnails"
-Pushing to origin/main...
-Done. Live at https://jdkibera.github.io/travel/ ✅
+```sh
+python3 -B _tools/travel.py build /path/to/private/library
+python3 -B _tools/travel.py verify /path/to/private/library
+python3 -B _tools/travel.py qualify /path/to/private/library
 ```
 
-**Rules:**
-- Always announce the total count before starting (e.g., "I need to download 12 images")
-- Always show `[N/total]` on every item
-- Always show phase headers with `PHASE X/Y` format
-- If something fails, show ❌ with reason, then retry and show the retry result
-- End each phase with a one-line summary
+4. Verify the exact protected outputs, route inventory, source and asset digests and same-type behavior. Require a nonempty independent test report, all approved dates at every required width, every deep link and the synthetic type and failure cases. Test rollback and inspect the full change list. When the global application changes, make the new immutable assets available before switching the gates. A failed check, missing source, conflicting head, request to hold or access change blocks release.
+5. Use the trusted private publisher under its existing authorization. Publish only the reviewed artifacts, never the private build tree. Verify the remote branch revision and production bytes, unlock the live guides with the private runner, and retain a private receipt. Report scope, exact coverage and gaps. Restore the last verified release as a unit on a failed switch. Never force push over someone else's work.
 
-## HOW TO READ THIS FILE
-
-Each trip folder (e.g., `south-pacific-2026/`) contains its own `TASKS.md` file. That file tells you exactly what needs to be done for that trip — which images to download, what filenames to use, and where to save them.
-
-**Your workflow every time Cowork sends you here:**
-1. Read this file for permissions and progress rules
-2. Read the `TASKS.md` inside the relevant trip folder for specific work items
-3. Execute all tasks with progress reporting
-4. Push to GitHub when done
-
-## Folder Structure
-
-```
-travel-site/
-├── index.html                          ← Landing page (list of trips)
-├── CLAUDE-CODE-WORKFLOW.md             ← This file (permissions + rules)
-└── south-pacific-2026/
-    ├── index.html                      ← Main guide (all 5 destinations)
-    ├── TASKS.md                        ← Current tasks for Claude Code
-    └── images/
-        ├── fakarava.jpg                ← Hero images (done)
-        ├── fiji.jpg                    ← (done)
-        ├── aitutaki.jpg                ← (done)
-        ├── samoa.jpg                   ← (done)
-        ├── rangiroa.jpg                ← (done)
-        └── resorts/                    ← Resort thumbnails
-            └── (see TASKS.md)
-```
-
-## Git Remote
-
-```
-origin: git@github.com:jdkibera/travel.git
-Branch: main
-Pages URL: https://jdkibera.github.io/travel/
-```
+There is no command to seal supplied documents. A trip refresh uses the same verification and qualification steps. Past permission to upload media or push a page does not bypass the checks. Do not use direct Git pushes as an alternative publisher.

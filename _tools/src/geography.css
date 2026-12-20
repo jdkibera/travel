@@ -1,0 +1,59 @@
+.geo-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+  print-color-adjust: exact;
+}
+.geo-chart .geo-art {
+  fill: none;
+  fill-rule: evenodd;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.geo-chart .geo-sea, .geo-chart .geo-water { fill: #dcebef; }
+.geo-chart .geo-land { fill: #eee6d6; stroke: #c5b9a4; stroke-width: .9; }
+.geo-chart .geo-woods { fill: #dce6d5; }
+.geo-chart .geo-rocks { fill: #c39263; }
+.geo-chart .geo-grid { stroke: #9caeaf; stroke-opacity: .55; stroke-dasharray: 4 6; }
+.geo-chart .geo-boundaries { stroke: #bba990; stroke-width: 1.4; }
+.geo-chart .geo-ridges { stroke: #b8c8ae; stroke-width: 11; }
+.geo-chart .geo-rivers { stroke: #abced9; stroke-width: 16; }
+.geo-chart .geo-streams { stroke: #abced9; stroke-width: 8; }
+.geo-chart .geo-beaches { stroke: #f2cd90; stroke-width: 11; }
+.geo-chart .geo-streets-edge { stroke: #d5ccbc; stroke-width: 14; }
+.geo-chart .geo-streets, .geo-chart .geo-walks-edge { stroke: #fffcf7; stroke-width: 11; }
+.geo-chart .geo-highways { stroke: #fffcf7; stroke-width: 17; }
+.geo-chart .geo-bridges { stroke: #996a4c; stroke-width: 6; }
+.geo-chart .geo-leaders { stroke: #607986; stroke-width: 1.3; }
+.geo-chart .geo-trails { stroke: #946c42; stroke-width: 2.5; stroke-dasharray: 7 5; }
+.geo-chart .geo-ferries { stroke: #31697b; stroke-width: 2.4; stroke-dasharray: 5 5; }
+.geo-chart .geo-roads { stroke: #a85631; stroke-width: 4.5; }
+.geo-chart .geo-shuttles { stroke: #246078; stroke-width: 4; stroke-dasharray: 7 5; }
+.geo-chart .geo-walks { stroke: #246078; stroke-width: 4; stroke-dasharray: 1 6; }
+.geo-chart .geo-flights { stroke: #ad5637; stroke-width: 2.9; stroke-dasharray: 7 7; }
+.geo-chart .geo-arrival { fill: #ad5637; }
+.geo-chart .geo-airports, .geo-chart .geo-plane { fill: #ad5637; stroke: #fffaf1; stroke-width: 1.6; }
+.geo-chart .geo-islands { fill: #678c9b; }
+.geo-chart .geo-peaks, .geo-chart .geo-places, .geo-chart .geo-destinations,
+.geo-chart .geo-stop { fill: #20475f; stroke: #fffaf1; stroke-width: 2; }
+.geo-chart .geo-ring { stroke: #20475f; stroke-width: 1.2; }
+.geo-chart .geo-north { fill: #20475f; }
+.geo-chart text {
+  text-anchor: middle;
+  font: 14px Georgia, serif;
+  fill: #29485c;
+  paint-order: stroke fill;
+  stroke: #fffbf0;
+  stroke-opacity: .85;
+  stroke-width: 2.8;
+}
+.geo-chart .geo-label-region { font-size: 15px; letter-spacing: 1px; fill: #455b63; }
+.geo-chart .geo-label-water { font-size: 15px; font-style: italic; fill: #316278; }
+.geo-chart .geo-label-place { font-size: 21px; font-weight: bold; fill: #193c54; }
+.geo-chart .geo-label-distance { font-size: 17px; font-style: italic; fill: #8b432a; }
+.geo-chart .geo-label-street { font-size: 13px; }
+.geo-chart .geo-number { font: bold 13px Georgia, serif; fill: white; stroke: none; }
+@media print {
+  .geo-chart { break-inside: avoid; }
+}

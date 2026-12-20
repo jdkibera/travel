@@ -1,0 +1,206 @@
+"""Counterexamples that must fail even when all real guides have the same bug.
+
+These tests use invented places, local fonts, an ephemeral key and two different
+identities for the same facts. They never unlock or contact a real guide.
+"""
+from base64 import b64encode
+from copy import deepcopy
+from hashlib import pbkdf2_hmac
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+import shutil
+import mimetypes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from playwright.sync_api import sync_playwright
+import schema
+from schema import require, encoded
+import conformance
+import travel
+
+
+def fixture():
+    definitions = dict(standard=['do','see','eat'], ski=['ski','apres','eat'],
+                       fieldwork=['observe','record','walk'])
+    policy = dict(version=1, types=definitions, assignments={},
+                  categoryLabels=dict(do='Do',see='See',eat='Eat',ski='Ski',apres='Après',
+                                      observe='Observe',record='Record',walk='Walk'))
+    trips={}
+    for kind,keys in definitions.items():
+        days=[]
+        for mask in range(8):
+            items=[dict(id='item-'+key, category=key, body=['Activity '+key],
+                        shorts=[['Short '+key]]) for i,key in enumerate(keys) if mask & (1<<i)]
+            summary={k:[a['id'] for a in items if a['category']==k] for k in keys}
+            day=dict(date=f'2040-01-0{mask+1}',zone='UTC',title='A day by the river',
+                     locations=(['River','Bay'] if mask%2==0 else ['Bay','River']),facets=['Birds'] if mask%2 else [],legacy=[],
+                     markers=[],transport=mask==0,photo='',alt='',caption='',summary=[],
+                     events=[],notices=[],activities=list(reversed(items)),quick=summary,
+                     stay=dict(name=[],dates='',lines=[],links=[]),
+                     sheet=f'https://docs.google.com/spreadsheets/d/example/edit#gid=1&range=A{mask+4}' if mask&1 else '',
+                     resources=[dict(text='Extra',url='https://example.org/')] if mask&4 else [])
+            days.append(day)
+        place=dict(name='Pier',region='River',category='Walks',lines=[],
+                   dates=[d['date'] for i,d in enumerate(days) if i&2],lat=0,lon=0,links=[])
+        fact=dict(name='Riverside',lines=[],links=[],photo='')
+        card=dict(name='River',when='',description='',photo='',alt='',status='booked')
+        for suffix in ['alpha','beta']:
+            key=kind+'-'+suffix
+            policy['assignments'][key]=kind
+            trips[key]=dict(version=1,title='The River',browserTitle='River',eyebrow='Field notes',
+                dates='January',party='',status='',photo='',alt='',intro='A walk beside the river.',
+                routeName='',routeCaption=[],card=card,places=[place],lodging=[fact] if kind=='ski' else [],
+                meals=[fact] if kind=='standard' else [],options=[],resources=[],tables=[],credits=[],
+                notices=[],links=dict(sheet='',tripit='',maps=''),days=days,charts=[])
+    return trips,policy
+
+
+def reject(fn):
+    try:
+        fn()
+    except (ValueError,conformance.ConformanceError):
+        return
+    raise AssertionError('A deliberate regression was accepted')
+
+
+def admission():
+    records,policy=fixture()
+    groups=schema.registry(policy,list(records))
+    first=next(iter(records))
+    trip=records[first]
+    for identity,d in records.items():
+        schema.trip(d,groups[identity])
+    bad=[
+        lambda t:t['days'][1].update(legacy=['top']),
+        lambda t:t['days'][1].update(legacy=['day-2040-01-01']),
+        lambda t:t['days'][1].update(legacy=['jan1']),
+        lambda t:t['days'][1].update(legacy=['map']),
+        lambda t:t.update(template='one-off'),
+        lambda t:t.update(type='ski'),
+        lambda t:t.update(links={**t['links'],'maps':'javascript:void(0)'}),
+        lambda t:t.update(title='<style>body{display:none}</style>'),
+        lambda t:t['days'][0].update(hideClose=True),
+        lambda t:t['days'][1]['activities'][0].update(category='ski'),
+        lambda t:t['days'][1]['activities'][0].update(css='red'),
+        lambda t:t['days'][1]['activities'].append(t['days'][1]['activities'][0]),
+        lambda t:t['days'][1]['quick'].update(do=['unknown']),
+        lambda t:t['days'][1]['quick'].update(do=['item-do','item-do']),
+        lambda t:t['days'][2].update(date=t['days'][1]['date']),
+        lambda t:t['places'][0].update(dates=['2041-07-04']),
+        lambda t:t['days'][1].update(photo='images/../secret.jpg')
+    ]
+    for mutate in bad:
+        t=deepcopy(trip)
+        mutate(t)
+        reject(lambda: schema.trip(t,groups[first]))
+    reject(lambda: schema.trip(trip,groups['ski-alpha']))
+    reject(lambda: schema.loads('{"type":0,"type":1}'))
+    reject(lambda: schema.registry(policy,list(records)[1:]))
+    reject(lambda: schema.registry(policy,[]))
+    for other in [{'assignments':{**policy['assignments'],first:'missing'}},
+                  {'types':{**policy['types'],'standard':['do','do','see']}},
+                  {'css':'color'}, {'version':0}]:
+        reject(lambda: schema.registry({**policy,**other},list(records)))
+    return len(bad)+8
+
+
+def offline(root,library,records,policy):
+    secret=os.urandom(32).hex()
+    salt,iv=os.urandom(16),os.urandom(12)
+    cipher=AESGCM(pbkdf2_hmac('sha256',secret.encode(),salt,600000,32))
+    enc=lambda v:b64encode(v).decode()
+    seed=dict(salt=enc(salt),iv=enc(iv),iterations=600000,data=enc(cipher.encrypt(iv,b'{}',None)))
+    (root/'index.html').write_text(travel.MARKER+encoded(seed).decode()+'</script>')
+    (library/'records').mkdir(parents=True)
+    (library/'catalog.json').write_bytes(encoded(list(records)))
+    (library/'trip-types.json').write_bytes(encoded(policy))
+    for k,v in records.items():
+        (library/'records'/f'{k}.json').write_bytes(encoded(v))
+    travel.build(root,library,secret)
+    travel.verify(root,library,secret)
+    # Neither an extra page nor a modified gate may survive promotion.
+    stray=root/'injected.html'
+    stray.write_text('<p>alternate page</p>')
+    reject(lambda:travel.verify(root,library,secret))
+    stray.unlink()
+    path=root/'index.html'
+    saved=path.read_bytes()
+    path.write_bytes(saved+b'<style></style>')
+    reject(lambda:travel.verify(root,library,secret))
+    path.write_bytes(saved)
+    return secret
+
+
+def compare(page,origin,secret,records,registry):
+    pairs=0
+    for width in (320,390,767,768,769,1280):
+        page.set_viewport_size(dict(width=width,height=850))
+        for kind in registry['types']:
+            baseline=None
+            for suffix in ('alpha','beta'):
+                key=kind+'-'+suffix
+                trip=records[key]
+                conformance._load(page,origin+key+'/',secret,'.toolbar')
+                probe=conformance._probe(page, dict(conformance._expected(key,trip,registry),local=True))
+                probe('initial')
+                require(page.locator('.entry.transition').count()==1, 'Location order changed styling')
+                page.mouse.move(0,0)
+                page.evaluate('document.fonts.ready')
+                screen=page.screenshot(full_page=True,animations='disabled')
+                if baseline is not None:
+                    require(screen==baseline,f'Identity changed pixels at {width} for {kind}')
+                    pairs+=1
+                baseline=screen
+                if width==390 and suffix=='alpha':
+                    for i in range(8):
+                        probe('collapsed',i)
+                        probe('open',i)
+                        probe('close',i)
+                    page.evaluate('scrollTo(0,0)')
+    # Reuse the last page. All mutations must trip the independent checker.
+    changes=[
+      ("document.querySelector('main').append(document.querySelector('.toolbar'))",'initial',-1),
+      ("document.querySelector('.journey-copy').style.fontWeight='700'",'initial',-1),
+      ("document.querySelectorAll('[data-fold]')[1].remove()",'collapsed',1),
+      ("document.querySelectorAll('.quick dt')[4].textContent='Other'",'collapsed',1),
+      ("document.querySelectorAll('.day-actions')[1].querySelector('button').remove()",'open',1),
+      ("document.querySelectorAll('.entry')[1].classList.add('expanded')",'collapsed',1)
+    ]
+    for edit,phase,i in changes:
+        conformance._load(page,origin+key+'/',secret,'.toolbar')
+        probe=conformance._probe(page,dict(conformance._expected(key,trip,registry),local=True))
+        page.evaluate(edit)
+        reject(lambda:probe(phase,i))
+    return dict(pixel_pairs=pairs,ui_mutations=len(changes),day_combinations=24)
+
+
+def run(site):
+    result=dict(refused_inputs=admission(),rejected_artifacts=2)
+    records,policy=fixture()
+    with TemporaryDirectory() as tmp, sync_playwright() as pw:
+        folder=Path(tmp).resolve()
+        root=folder/'site'
+        shutil.copytree(site/'assets',root/'assets')
+        for name in ('AGENTS.md','CLAUDE-CODE-WORKFLOW.md'):
+            shutil.copyfile(site/name,root/name)
+        secret=offline(root,folder/'facts',records,policy)
+        origin='http://127.0.0.1/travel/'
+        browser=pw.chromium.launch(channel='chrome',args=['--host-resolver-rules=MAP * ~NOTFOUND'])
+        try:
+            context=browser.new_context(service_workers='block',locale='en-US',reduced_motion='reduce')
+            def respond(route):
+                url=route.request.url
+                file=conformance._local_file(root,url,origin) if url.startswith(origin) else None
+                if not file:
+                    return route.abort()
+                route.fulfill(path=file,content_type=mimetypes.guess_type(file)[0])
+            context.route('**/*',respond)
+            context.add_init_script(script=conformance._STUBS)
+            result.update(compare(context.new_page(),origin,secret,records,policy))
+        finally:
+            browser.close()
+    return result
+
+
+if __name__=='__main__':
+    print(run(Path(__file__).resolve().parents[1]))
