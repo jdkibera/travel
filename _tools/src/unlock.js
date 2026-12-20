@@ -15,7 +15,7 @@ async function start(){
  const record=routeEntry ? await readOverview('no-cache') : JSON.parse(sealed);
  const {salt,iterations}=record;
  const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
- const stale=model=>model.kind==='guide' && !model.data.packing?.href?.endsWith('/packing');
+ const stale=model=>model.kind==='guide' && (!model.data.packing?.href?.endsWith('/packing') || model.data.packing.groups.some(g=>g.shared));
  const slot='travel:'+salt, form=document.querySelector('form'), field=form.querySelector('input'), status=document.querySelector('p');
  async function unlock(saved){
    if(form.inert)return;

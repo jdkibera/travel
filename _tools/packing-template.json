@@ -1,22 +1,31 @@
 {
-  "version": 2,
+  "version": 3,
   "categories": {
-    "Tops": "4 tops",
-    "Bottoms": "3 bottoms",
-    "Outerwear": "1 jacket",
-    "Layers": "1 sweater",
-    "Shoes": "1 pair of sneakers",
-    "Socks": "4 pairs of socks",
-    "Head": "1 hat",
-    "Eyewear": "Sunglasses",
-    "Underwear": "5 pairs of underwear",
-    "Sleepwear": "Pajamas",
-    "Dinner": "1 dinner outfit",
-    "Water": "Swimsuit",
-    "Accessories": "Day bag",
-    "Personal": "Toothbrush"
+    "Clothing": [
+      "4 tops",
+      "3 bottoms",
+      "5 pairs of underwear",
+      "Pajamas",
+      "1 dinner outfit",
+      "Swimsuit"
+    ],
+    "Outerwear": [
+      "1 jacket",
+      "1 sweater",
+      "1 hat"
+    ],
+    "Shoes & socks": [
+      "1 pair of sneakers",
+      "4 pairs of socks"
+    ],
+    "Accessories": [
+      "Sunglasses",
+      "Day bag",
+      "Toothbrush"
+    ]
   },
-  "shared": [
+  "defaultCategory": "Accessories",
+  "accessories": [
     "Travel documents",
     "Snack bag",
     "Medication kit",
@@ -32,15 +41,9 @@
     "Spare bags",
     "Headphones"
   ],
-  "categoryNames": {
-    "outerwear": "Outer",
-    "personal": "Bath",
-    "footwear": "Shoes"
-  },
-  "sharedNames": [
+  "reservedHeaders": [
     "Extra",
     "Extras",
     "Shared accessories"
-  ],
-  "defaultCategory": "Accessories"
+  ]
 }

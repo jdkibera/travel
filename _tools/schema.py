@@ -246,7 +246,13 @@ def day(d,categories):
 
 def trip(t,groups):
     fields(t,'version title browserTitle eyebrow dates party status photo alt intro routeName routeCaption card '
-             'places lodging meals options resources tables credits notices links days charts packing')
+             'places lodging meals options resources tables credits notices links days charts packing'+(' packingKeys' if 'packingKeys' in t else ''))
+    if 'packingKeys' in t:
+        aliases=t['packingKeys']
+        require(type(aliases) is dict and len(aliases)<=30000 and all(
+            type(v) is str and re.fullmatch('[0-9a-f]{64}',v)
+            for pair in aliases.items() for v in pair) and len(set(aliases.values()))==len(aliases)
+            and not set(aliases).intersection(aliases.values()),'Invalid packing identity migration')
     require(type(t['version']) is int and t['version']==1,'Record version')
     for name in ('title','browserTitle','eyebrow','dates','party','status','alt','intro','routeName'):
         text(t[name],name in ('title','browserTitle'))

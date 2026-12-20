@@ -8,22 +8,50 @@ from qrcodegen import QrCode
 
 def template():
     t = schema.loads(Path(__file__).with_name('packing-template.json').read_bytes())
-    fields(t,'version categories shared categoryNames sharedNames defaultCategory')
-    require(t['version']==2 and t['categories'] and t['sharedNames'], 'Bad packing defaults')
+    fields(t,'version categories accessories reservedHeaders defaultCategory')
+    require(t['version']==3 and t['categories'] and t['reservedHeaders'], 'Bad packing defaults')
+    schema.names(t['accessories'])
     return t
 
 
-def starter(travelers):
-    """Only seed new workbooks. Existing traveler order comes from the Sheet."""
-    t = template()
-    reserved={x.casefold() for x in t['sharedNames']}
-    require(travelers and not reserved.intersection(x.casefold() for x in travelers),'Invalid traveler')
+def accessory_rows(travelers,items,owners=None):
+    """Assign every (label, checked) pair once. Only used for seeding or explicit migrations."""
     schema.names(travelers)
-    rows = [['Category', *[x for name in [*travelers, t['sharedNames'][0]] for x in (name,'✓')]]]
-    for i in range(max(len(t['categories']),len(t['shared']))):
-        category, item = (list(t['categories'].items())+[('Shared','')]*len(t['shared']))[i]
-        extra = t['shared'][i] if i < len(t['shared']) else ''
-        rows.append([category,*([item,False]*len(travelers)),extra,False])
+    config=template()
+    names=[name.casefold() for name in travelers]
+    require(names and len(set(names))==len(names)
+            and not {h.casefold() for h in config['reservedHeaders']}.intersection(names),'Invalid traveler')
+    preferences={key.casefold():value.casefold() for key,value in (owners or {}).items()}
+    by_person=[[] for _ in travelers]
+    # Honor known owners first. Balance unassigned items across the actual party.
+    for matched in (True,False):
+        for index,(label,checked) in enumerate(items):
+            text(label,True)
+            require(type(checked) is bool,'Invalid accessory check')
+            preferred=preferences.get(label.casefold())
+            if (preferred in names)!=matched:
+                continue
+            owner=names.index(preferred) if matched else min(range(len(names)),key=lambda i:len(by_person[i]))
+            by_person[owner].append((index,label,checked))
+    for group in by_person:
+        group.sort()
+    return [[config['defaultCategory'],*[cell for group in by_person
+             for cell in (group[i][1:] if i<len(group) else ('',''))]]
+            for i in range(max(map(len,by_person)))]
+
+
+def starter(travelers,owners=None):
+    """One item and checkbox column per traveler. Never regenerate an edited workbook."""
+    t=template()
+    extras=accessory_rows(travelers,[(item,False) for item in t['accessories']],owners)
+    rows=[['Category',*[x for name in travelers for x in (name,'✓')]]]
+    for category,items in t['categories'].items():
+        require(type(items) is list and items,'Missing category items')
+        for pos,item in enumerate(items):
+            rows.append([category if not pos else '',*([item,False]*len(travelers))])
+        if category==t['defaultCategory']:
+            rows.extend([['',*entry[1:]] for entry in extras])
+    require(t['defaultCategory'] in t['categories'],'Missing personal accessories category')
     return rows
 
 
@@ -36,17 +64,19 @@ def validate(pack):
     text(pack['title'],True)
     groups = pack['groups']
     require(type(groups) is list and 1<=len(groups)<=60,'Missing or excessive packing headers')
+    reserved={x.casefold() for x in template()['reservedHeaders']}
     names=set()
     for group in groups:
         fields(group,'name items')
         name=group['name']
         text(name,True)
         require(name==name.strip() and name.casefold() not in names,'Duplicate packing header')
+        require(name.casefold() not in reserved,'Assign accessories to individual travelers')
         names.add(name.casefold())
         require(type(group['items']) is list and len(group['items'])<=500,'Invalid packing rows')
         for item in group['items']:
             fields(item,'category label checked')
-            text(item['category'])
+            text(item['category'],True)
             text(item['label'],True)
             require(type(item['checked']) is bool,'Invalid packing check')
     require(any(g['items'] for g in groups),'Empty packing workbook')
@@ -76,8 +106,10 @@ def matrix(sheet, rows):
             markers.add(i)
         else:
             cols[i]=dict(name=name,items=[])
+    # A heading is global to the row, including for people with an empty item on that row.
+    category=''
     for row in rows[2:]:
-        category=string(at(row,0))
+        category=string(at(row,0)) or category
         for i,group in cols.items():
             label=string(at(row,i))
             done=at(row,i+1) if i+1 in markers else ''
@@ -85,6 +117,7 @@ def matrix(sheet, rows):
             checked=done in (True,'☑','✅','TRUE')
             require(label or not checked,'Checked item has no description')
             if label:
+                require(category,'Add a heading in column A above the first packing item')
                 group['items'].append(dict(category=category,label=label,checked=checked))
     pack=dict(title=string(at(rows[0],1)),sheet=sheet,groups=list(cols.values()))
     validate(pack)
@@ -116,27 +149,28 @@ def quantity(label):
     return name[:1].upper()+name[1:],number
 
 
-def project(pack,slug):
+def project(pack,slug,prior_keys=None):
     """Generate a first-party deep link and QR from the verified route, never a supplied image."""
     schema.key(slug)
-    config=template()
-    shared_names={x.casefold() for x in config['sharedNames']}
+    used=set()
     href='https://kibera.com/travel/'+slug+'/packing'
     q=QrCode.encode_text(href,QrCode.Ecc.MEDIUM)
     n=q.get_size()
     modules=[''.join('1' if q.get_module(x,y) else '0' for x in range(n)) for y in range(n)]
     groups=[]
     for group in pack['groups']:
-        shared=group['name'].casefold() in shared_names
         items=[]
         seen={}
         for item in group['items']:
             key=(item['category'],item['label'])
             seen[key]=seen.get(key,0)+1
             opaque=schema.digest([slug,pack['sheet'],group['name'],*key,seen[key]])
+            # A confirmed ownership move can preserve an existing browser check.
+            opaque=(prior_keys or {}).get(opaque,opaque)
+            require(opaque not in used,'Packing item identity collision')
+            used.add(opaque)
             display,amount=quantity(item['label'])
-            raw=item['category']
-            heading=config['defaultCategory'] if shared or not raw else config['categoryNames'].get(raw.casefold(),raw)
+            heading=item['category']
             items.append(dict(item,key=opaque,display=display,quantity=amount,heading=heading))
-        groups.append(dict(group,items=items,shared=shared))
-    return dict(pack,groups=groups,qr=modules,href=href,sharedHeading=config['defaultCategory'])
+        groups.append(dict(group,items=items))
+    return dict(pack,groups=groups,qr=modules,href=href)

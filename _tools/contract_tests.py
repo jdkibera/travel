@@ -51,7 +51,7 @@ def fixture():
             trips[key]=dict(version=1,title='The River',browserTitle='River',eyebrow='Field notes',
                 dates='January',party='',status='',photo='',alt='',intro='A walk beside the river.',
                 packing=packing.matrix('https://docs.google.com/spreadsheets/d/'+key+'/edit#gid=0',
-                  [['','River packing list'], *packing.starter(['Traveler']),['Tops','T-shirt: 2',False]]),
+                  [['','River packing list'], *packing.starter(['Traveler']),['New group'],['','T-shirt: 2',False]]),
                 routeName='',routeCaption=[],card=card,places=[place],lodging=[fact] if kind=='ski' else [],
                 meals=[fact] if kind=='standard' else [],options=[],resources=[],tables=[],credits=[],
                 notices=[],links=dict(sheet='',tripit='',maps=''),days=days,charts=[])
@@ -129,14 +129,22 @@ def admission():
         require(packing.quantity(label)==('Socks','6'),'Packing count')
     for label in ('SPF 50','100 ml sunscreen','3-in-1 jacket','USB-C','Size 6'):
         require(packing.quantity(label)==(label,''),'Unexpected packing count')
-    sample=packing.project(packing.matrix(sheet,[rows[0],['Category','Person','✓','Extras'],
-        ['Outerwear','1 jacket',True,'Documents'],['Personal','Soap',False,'']]),first)
-    person,shared=sample['groups']
-    require([i['heading'] for i in person['items']]==['Outer','Bath'] and not person['shared']
-            and shared['shared'] and shared['items'][0]['heading']=='Accessories','Packing categories')
+    sample=packing.project(packing.matrix(sheet,[rows[0],['Category','Person','✓'],
+        ['Outerwear','1 jacket',True],['','Coat',False],['Bath'],['','Soap',False]]),first)
+    require([i['heading'] for i in sample['groups'][0]['items']]==['Outerwear','Outerwear','Bath'],'Packing categories')
+    seed=packing.starter(['A','B'],{'Travel documents':'B','Snack bag':'Absent'})
+    require(seed[0]==['Category','A','✓','B','✓'],'Unexpected packing columns')
+    items=[item for row in seed[1:] for item in row[1::2] if item]
+    require(all(items.count(v)==1 for v in packing.template()['accessories'])
+            and any(not r[0] and r[3]=='Travel documents' for r in seed),'Accessory ownership')
+    moved=packing.accessory_rows(['B','A'],[('Keys',True),('Book',False)],{'Keys':'A'})
+    require(moved==[['Accessories','Book',False,'Keys',True]],'Lost check during move')
+    reject(lambda:packing.starter(['Extras']))
+    reject(lambda:schema.trip(dict(trip,packingKeys={'css':'forbidden'}),groups[first]))
+    reject(lambda:packing.matrix(sheet,[rows[0],['Category','Name','✓',''],rows[2]]))
     reject(lambda:packing.matrix(sheet,[rows[0],rows[1],['Tops','<b>shirt</b>']]))
     reject(lambda:packing.from_readback(dict(spreadsheetId='wrong',sheetId=0,values=rows),sheet))
-    return len(bad)+11
+    return len(bad)+13
 
 
 def offline(root,library,records,policy):
@@ -196,11 +204,13 @@ def compare(page,origin,secret,records,registry):
                 page.locator('[data-action="packing"]').click()
                 page.locator('dialog[open] .pack-pane').wait_for()
                 if width==390 and suffix=='alpha':
-                    # Verify grouping independently with noncontiguous repeated categories.
+                    # Verify blank continuation rows and heading-only rows independently.
                     page.evaluate("document.fonts.ready")
-                    require(page.locator('.pack-group h5').first.text_content()=='Tops','First packing category')
-                    require(page.locator('.pack-group .pack-category').first.locator('.pack-name').all_text_contents()
-                            ==['Tops · 4','T-shirt · 2'],'Packing category or item order')
+                    require(page.locator('.pack-group h5').first.text_content()=='Clothing','First packing category')
+                    require(page.locator('.pack-group .pack-category').first.locator('.pack-name').all_text_contents()[:2]
+                            ==['Tops · 4','Bottoms · 3'] and
+                            page.locator('.pack-group .pack-category').last.locator('.pack-name').all_text_contents()
+                            ==['T-shirt · 2'],'Packing category or item order')
                 shot=page.screenshot(mask=[page.locator('.pack-qr')],animations='disabled')
                 if packing_baseline is not None:
                     require(shot==packing_baseline,f'Packing pixels changed with identity at {width} for {kind}')

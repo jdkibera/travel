@@ -24,8 +24,8 @@ MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 # Pinned, inert assets for browsers still holding the previous HTML. Rotate
 # at each bundle release. Only bundles() can supply assets to a new gate.
 CACHED_ASSETS = {
-    "assets/guide-fe709871b664d2ba2cdc.js": "fe709871b664d2ba2cdcb4f2063b19f84aa1a27c64fcc1d77e1a59b454010cc4",
-    "assets/guide-ca57d3f1ef5dc2314469.css": "ca57d3f1ef5dc2314469e0057de15e6afaea5cb7c195e4e7206b6cebb1e0e65f"
+    "assets/guide-1259bf179d7dc2783b85.css": "1259bf179d7dc2783b858b39f9ac02eae64ec83ffbbcc1b2ac9e8e1c13b6b37a",
+    "assets/guide-e802b5c66f6a1b64eb04.js": "e802b5c66f6a1b64eb04b076b3958ade4824103a584f80f96c7d1316aab877d8"
 }
 
 
@@ -79,7 +79,7 @@ def models(records,policy):
     for slug,t in records.items():
         page = dict(t)
         page.pop('card')
-        page['packing']=packing.project(t['packing'],slug)
+        page['packing']=packing.project(t['packing'],slug,page.pop('packingKeys',None))
         charts=page.pop('charts')
         page['charts']=[c for c in charts if not c['option']]
         page['options']=[dict(o,charts=[c for c in charts if c['option']==o['id']]) for o in t['options']]

@@ -1,51 +1,45 @@
 /* The workbook supplies rows. One responsive checklist owns screen and paper. */
 dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
 .pack-open > .dialog-head { display:none }
-.pack-pane { --label-size:94px; font-size:14px; line-height:1.32 }
+.pack-pane { --control:33px; font-size:14px; line-height:1.32 }
 .pack-head,.pack-actions,.pack-pane h4 { display:flex; align-items:center; gap:12px }
-.pack-head { position:sticky; z-index:2; top:0; padding:5px 0; background:white; border-bottom:1px solid var(--edge) }
+.pack-head { position:sticky; z-index:2; top:0; padding:10px 0; background:white; border-bottom:1px solid var(--edge) }
 .pack-title { flex:auto }
 .pack-title h3 { font-size:clamp(24px,2.4vw,30px); line-height:1.05 }
 .pack-dates { margin:4px 0 0; color:var(--muted); font-size:13px }
-.pack-qr { flex:0 0 74px; line-height:0; color:var(--clay); background:white }
-.pack-qr svg { width:100%; display:block }
+.pack-qr { flex:0 0 var(--control); width:var(--control); margin-inline:6px; line-height:0; color:var(--clay); background:white }
+.pack-qr svg { width:100%; height:var(--control); display:block; overflow:visible }
 .pack-actions { flex-wrap:wrap; gap:3px 16px; padding:7px 0 10px; font-size:13px }
 .pack-links { display:flex; flex-wrap:wrap; gap:0 16px }
 .pack-actions a { display:flex; align-items:center; min-height:34px }
 .pack-filter,.pack-print { border:1px solid #acc0ca; min-height:36px; border-radius:4px; padding:5px 10px; max-width:100% }
 .pack-filter { background:white; color:var(--ink) }
 .pack-total { color:var(--sea); font-variant-numeric:tabular-nums }
-.pack-print { background:var(--sea); color:white; border-color:var(--sea); white-space:nowrap }
+.pack-print { min-height:var(--control); height:var(--control); background:var(--sea); color:white; border-color:var(--sea); white-space:nowrap }
 .pack-print:hover { background:var(--ink) }
 .pack-note { margin-right:auto; color:var(--muted); font-size:12px }
 .pack-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:17px 24px; align-items:start }
 .pack-pane h4 { padding:5px 8px; border-top:2px solid var(--gold); background:var(--cream); font-size:22px; line-height:1.1 }
-.pack-count,.pack-pane small { font:400 12px/1.25 "Source Serif 4",Georgia,serif; color:var(--muted); white-space:nowrap }
+.pack-count { font:400 12px/1.25 "Source Serif 4",Georgia,serif; color:var(--muted); white-space:nowrap }
 .pack-count { margin-left:auto; font-variant-numeric:tabular-nums }
-.pack-category { display:grid; grid-template-columns:var(--label-size) minmax(0,1fr); gap:8px; align-items:start; border-bottom:1px solid #eeeae3 }
-.pack-category h5,.pack-shared h4 { font:600 10px/1.3 Arial,sans-serif; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; margin:0 }
-.pack-category h5 { padding:9px 0 7px 2px }
+.pack-category h5 { display:flex; align-items:center; gap:9px; font:600 10px/1.35 Arial,sans-serif; color:#72777a; letter-spacing:.12em; text-transform:uppercase; margin:10px 0 2px }
+.pack-category h5::after { content:""; height:1px; flex:1; background:var(--edge) }
 .pack-pane ul { list-style:none; padding:0 }
-.pack-pane label { display:flex; align-items:center; cursor:pointer; gap:7px; min-height:30px; padding:3px 0 }
+.pack-pane label { display:flex; align-items:center; cursor:pointer; gap:7px; min-height:27px; padding:2px 0 }
 .pack-pane input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--sea); cursor:pointer }
 .pack-pane input:checked~.pack-name { color:var(--muted); text-decoration:line-through }
 .pack-quantity { white-space:nowrap; color:var(--muted); font-style:italic; font-variant-numeric:tabular-nums }
-.pack-shared { margin-top:16px }
-.pack-shared ul { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); column-gap:24px }
-.pack-shared li { border-bottom:1px solid #eeeae3 }
-.pack-shared small { text-transform:none; letter-spacing:normal }
 .pack-empty { padding:8px; color:var(--muted) }
 .pack-close { display:block; margin:8px auto 0 }
 .pack-mark { display:none }
 @media screen {
   .pack-other { display:none }
   .pack-grid:has(.pack-other) { grid-template-columns:1fr }
-  .pack-grid:has(.pack-other) .pack-category ul { display:flex; flex-wrap:wrap; column-gap:22px }
   .pack-pane label:hover { background:var(--wash) }
   .pack-pane label { scroll-margin-top:96px }
 }
 @media screen and (max-width:1010px) {
-  .pack-grid,.pack-shared ul { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px }
+  .pack-grid { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px }
   .pack-note { order:1; width:100% }
   .pack-total { margin-right:auto }
 }
@@ -59,15 +53,14 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   .pack-dates { font-size:12px }
   .pack-actions { gap:4px 13px }
   .pack-filter { max-width:51% }
-  .pack-qr { width:62px }
-  .pack-category h5 { padding-top:11px }
-  .pack-print,.pack-dismiss { min-height:40px }
+  .pack-title { margin-bottom:6px }
+  .pack-dismiss { min-height:40px }
+  .pack-print { position:relative }
+  .pack-print::before { content:""; position:absolute; inset:-5px -3px }
 }
 @media screen and (max-width:475px) {
-  .pack-shared ul { grid-template-columns:1fr }
-  .pack-pane { --label-size:87px }
-  .pack-head { padding:6px 0; column-gap:9px; grid-template-columns:auto 1fr auto }
-  .pack-qr { grid-row:2; width:60px }
+  .pack-head { padding:6px 0 9px; column-gap:9px; grid-template-columns:auto 1fr auto }
+  .pack-qr { grid-row:2 }
   .pack-print { justify-self:end }
   .pack-actions a { min-height:32px }
   .pack-actions { row-gap:1px }
@@ -80,24 +73,19 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   dialog.pack-open[open] { display:block!important; position:static; width:100%; height:auto; max-height:none; overflow:visible; margin:0; padding:0; border:none; color:black; background:white }
   dialog.pack-open::backdrop { display:none; background:transparent }
   .pack-actions,.pack-pane input,.pack-pane button { display:none!important }
-  .pack-pane { --label-size:54pt; font:9pt/1.14 Arial,sans-serif }
-  .pack-head { position:static; padding:0 0 1.6mm; border-color:var(--ink); margin-bottom:2.7mm }
+  .pack-pane { --control:14mm; font:8.7pt/1.12 Arial,sans-serif }
+  .pack-head { position:static; padding:2mm 0 2.5mm; border-color:var(--ink); margin-bottom:2.7mm }
   .pack-title h3 { font-size:19pt }
   .pack-dates { font:9pt/1.2 Georgia,serif; margin-top:1.3mm }
-  .pack-qr { flex-basis:18mm; print-color-adjust:exact; -webkit-print-color-adjust:exact }
-  .pack-grid,.pack-shared ul { grid-template-columns:repeat(3,minmax(0,1fr)); gap:3mm 3.4mm }
+  .pack-qr { margin-inline:2.1mm; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .pack-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:3mm 3.4mm }
   .pack-grid:not(:has(> .pack-group:nth-child(4))) { grid-template-columns:repeat(auto-fit,minmax(28%,1fr)) }
   .pack-group,.pack-category { break-inside:avoid }
   .pack-pane h4 { position:static; padding:0 0 .7mm; margin-bottom:.4mm; background:transparent; border:0; border-bottom:.6pt solid var(--muted); gap:2mm }
   .pack-group h4 { font-size:13pt }
-  .pack-count,.pack-shared small { font-size:7.5pt }
-  .pack-category { column-gap:2.5pt; border:0 }
-  .pack-category h5,.pack-shared h4 { font-size:6.5pt; padding:0; letter-spacing:.035em }
-  .pack-category h5 { padding-top:2.2pt }
-  .pack-pane label,.pack-empty { min-height:0; gap:3pt; padding:1.25pt 0 }
-  .pack-shared { margin-top:3mm }
-  .pack-shared ul { row-gap:0 }
-  .pack-shared li { border:0 }
+  .pack-count { font-size:7.5pt }
+  .pack-category h5 { font-size:7pt; letter-spacing:.09em; margin:3pt 0 .6pt; color:#686d70; break-after:avoid; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .pack-pane label,.pack-empty { min-height:0; gap:3pt; padding:.8pt 0 }
   .pack-mark { display:block; width:7.4pt; height:7.4pt; flex:none; border:.7pt solid black }
   .pack-pane input:checked+.pack-mark::after { content:""; display:block; width:2.5pt; height:4.6pt; margin-left:1.8pt; border:solid black; border-width:0 1.1pt 1.1pt 0; transform:rotate(45deg) }
   .pack-pane input:checked~.pack-name { color:black }

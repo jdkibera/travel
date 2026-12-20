@@ -12,16 +12,15 @@ function packingList(data,dismiss) {
     {'aria-label':'Show packing list for'});
   const savedItems=new Map();
   const groups = pack.groups.map((group,index)=>{
-    const shared=group.shared;
-    if(!shared) filter.add(new Option(group.name,String(index)));
+    filter.add(new Option(group.name,String(index)));
     const count=el('span','pack-count');
     const checks=[];
-    const sections=new Map();
+    const sections=[];
     for (const item of group.items) {
       const category=item.heading;
-      if (!sections.has(category)) sections.set(category,el('ul'));
+      if (sections.at(-1)?.[0]!==category) sections.push([category,el('ul')]);
       const input=attr(el('input'),{type:'checkbox',
-        'aria-label':[shared?'Everyone':group.name,category,item.label].join(' · ')});
+        'aria-label':[group.name,category,item.label].join(' · ')});
       const key = 'travel.pack.v1.'+item.key;
       input.checked=item.checked;
       savedItems.set(key,{input,item});
@@ -42,20 +41,20 @@ function packingList(data,dismiss) {
         update();
       });
       const amount=item.quantity ? el('em','pack-quantity',' · '+item.quantity) : null;
-      sections.get(category).append(el('li','',el('label','',input,el('span','pack-mark'),
+      sections.at(-1)[1].append(el('li','',el('label','',input,el('span','pack-mark'),
         el('span','pack-name',item.display,amount))));
     }
-    const content=Array.from(sections,([category,list])=>shared ? list :
+    const content=Array.from(sections,([category,list])=>
       el('section','pack-category',el('h5','',category),list));
-    const box=el('section',shared?'pack-shared':'pack-group',
-      el('h4','',shared?pack.sharedHeading:group.name,shared?el('small','','Shared'):null,count),
+    const box=el('section','pack-group',
+      el('h4','',group.name,count),
       content,show(el('p','pack-empty','No items yet'),!checks.length));
-    return {box,count,checks,shared};
+    return {box,count,checks};
   });
   function update() {
     let n=0, total=0;
-    groups.forEach(({box,count,checks,shared},i)=>{
-      const active=shared || filter.value==='all' || String(i)===filter.value;
+    groups.forEach(({box,count,checks},i)=>{
+      const active=filter.value==='all' || String(i)===filter.value;
       box.classList.toggle('pack-other',!active);
       const packed=checks.filter(c=>c.checked).length;
       count.textContent=packed+' / '+checks.length;
@@ -80,7 +79,7 @@ function packingList(data,dismiss) {
   // Render only first-party, locally generated QR modules. The quiet zone is four modules.
   const ns='http://www.w3.org/2000/svg';
   const size=pack.qr.length+8;
-  const qr=attr(document.createElementNS(ns,'svg'),{viewBox:'0 0 '+size+' '+size,
+  const qr=attr(document.createElementNS(ns,'svg'),{viewBox:'4 4 '+(size-8)+' '+(size-8),
     role:'img','aria-label':'Scan to open this packing list','shape-rendering':'crispEdges'});
   const squares=[];
   pack.qr.forEach((row,y)=>[...row].forEach((bit,x)=>{
@@ -98,7 +97,6 @@ function packingList(data,dismiss) {
   const actions=el('div','pack-actions',filter,progress,note,
     el('div','pack-links',link('Workbook ↗',pack.sheet),link('Excel ↓',excel)));
   return el('section','pack-pane',heading,actions,
-    el('div','pack-grid',groups.filter(g=>!g.shared).map(g=>g.box)),
-    groups.filter(g=>g.shared).map(g=>g.box),
+    el('div','pack-grid',groups.map(g=>g.box)),
     button('pack-close text-link','Close packing list ↑',dismiss));
 }

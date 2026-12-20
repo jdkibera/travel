@@ -707,20 +707,20 @@ def _packing(page, spec, stats):
              pane.locator('.pack-head .pack-print').is_visible() and
              pane.locator('.pack-head .pack-qr').get_attribute('href')=='https://kibera.com'+spec['path']+'packing',
              'packing title or links')
-    people=[g for g in model['groups'] if not g['shared']]
-    shared=[g for g in model['groups'] if g['shared']]
+    people=model['groups']
     expected=[]
-    for g in people+shared:
-        sections={}
+    for g in people:
+        sections=[]
         for item in g['items']:
             heading=item['heading']
             row=[item['display'], ' · '+item['quantity'] if item['quantity'] else '', item['checked'],
-                 ' · '.join(['Everyone' if g['shared'] else g['name'],heading,item['label']])]
-            sections.setdefault(heading,[]).append(row)
-        expected.append([model['sharedHeading'] if g['shared'] else g['name'],
-                         [] if g['shared'] else list(sections),
-                         [row for entries in sections.values() for row in entries]])
-    values=pane.evaluate('''node=>[...node.querySelectorAll('.pack-group,.pack-shared')].map(g=>[
+                 ' · '.join([g['name'],heading,item['label']])]
+            if not sections or sections[-1][0]!=heading:
+                sections.append((heading,[]))
+            sections[-1][1].append(row)
+        expected.append([g['name'],[h for h,_ in sections],
+                         [row for _,entries in sections for row in entries]])
+    values=pane.evaluate('''node=>[...node.querySelectorAll('.pack-group')].map(g=>[
       g.querySelector('h4').firstChild.textContent,[...g.querySelectorAll('h5')].map(h=>h.textContent),
       [...g.querySelectorAll('label')].map(l=>[l.querySelector('.pack-name').firstChild.textContent,
         l.querySelector('.pack-quantity')?.textContent||'',
@@ -729,7 +729,10 @@ def _packing(page, spec, stats):
     _require(pane.locator('select option').all_text_contents()==['Everyone']+[g['name'] for g in people],
              'packing traveler order')
     _require(pane.evaluate('''node=>[...node.querySelectorAll('h5')].every(h=>
-        getComputedStyle(h).textTransform==='uppercase') && [...node.querySelectorAll('.pack-quantity')].every(q=>
+        getComputedStyle(h).textTransform==='uppercase' &&
+        h.getBoundingClientRect().bottom<=h.nextElementSibling.getBoundingClientRect().top+1) &&
+        Math.abs(node.querySelector('.pack-qr svg').getBoundingClientRect().height-
+                 node.querySelector('.pack-print').getBoundingClientRect().height)<1 && [...node.querySelectorAll('.pack-quantity')].every(q=>
         getComputedStyle(q).fontStyle==='italic')'''),'packing typography')
     def dismissed():
         page.wait_for_function('p=>location.pathname===p && !location.hash && !document.querySelector("dialog").open',
@@ -748,8 +751,8 @@ def _packing(page, spec, stats):
     if people:
         pane.locator('select').select_option(index=1)
         _require(pane.locator('.pack-group:visible').count()==1 and
-                 pane.locator('.pack-shared:visible').count()==len(shared) and
-                 pane.locator('.pack-name:visible').count()==sum(len(g['items']) for g in [people[0],*shared]),
+                 pane.locator('.pack-shared').count()==0 and
+                 pane.locator('.pack-name:visible').count()==len(people[0]['items']),
                  'packing person filter')
     before=page.evaluate('window.__releaseSink.prints')
     pane.locator('.pack-print').click()
