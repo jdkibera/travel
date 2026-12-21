@@ -70,12 +70,12 @@ main>*:not(.filters),footer,.catalog { width:min(var(--column),100% - 2 * var(--
   display:inline-flex; align-items:center; justify-content:center; color:white;
   min-width:44px; min-height:44px; border-radius:4px; text-decoration:none;
 }
-.trip-tools>[data-action=tripit] { padding-inline:10px; font-size:15px; font-weight:600 }
+.trip-tools>[data-action=tripit] { padding-inline:10px; font-size:15px; font-weight:400 }
 .trip-tools .offsite { width:.76em; height:.76em }
 .trip-tools .glyph { width:20px; height:20px }
 .trip-tools>:is(a,button):is(:hover,:focus-visible) { color:white; background:#ffffff1c }
 .toolbar { display:flex; align-items:center; gap:clamp(14px,1.4vw,26px); font-size:14px; white-space:nowrap }
-.toolbar>* { display:inline-flex; align-items:center; color:white; font-weight:500; text-decoration:none }
+.toolbar>* { display:inline-flex; align-items:center; color:white; font-weight:400; text-decoration:none }
 .toolbar>:is(:hover,:focus-visible) { color:white; text-decoration:underline; text-underline-offset:.28em }
 .references a,.day-actions a { display:inline-flex; align-items:center; min-height:44px }
 .journey,.entry,.destination,.resources,.journey-switch { scroll-margin-top:calc(var(--nav) + 6px) }
@@ -86,6 +86,7 @@ main>*:not(.filters),footer,.catalog { width:min(var(--column),100% - 2 * var(--
 [aria-expanded=true]>.chevron { transform:rotate(225deg); margin-block:5px 0 }
 .journey-copy { color:#4d5254; font:italic 400 24px/1.58 var(--display); text-align:start; max-width:850px; padding-inline:14px; margin:12px auto 22px }
 .charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:16px }
+.chart-row { display:contents }
 .journey-frame { background:#f5f3ed; padding:14px; border-radius:10px; border:1px solid var(--edge); min-width:0; align-content:start }
 .geo-chart { border-radius:5px }
 .chart-legend { margin:10px 5px 0; font-size:14px; color:var(--muted) }
@@ -294,7 +295,7 @@ dialog::backdrop { background:#0c263caf }
   /* Keep paper size automatic. The packing dialog owns its own page layout. */
   @page travel-guide { margin:9mm 11mm }
   body:has(> #main):not(:has(dialog.pack-open[open])) {
-    page:travel-guide; overflow:visible; color:#182537; font-size:10pt; line-height:1.25
+    page:travel-guide; overflow:visible; color:#182537; font-size:9pt; line-height:1.25
   }
   nav,.toolbar,.day-tools,.day-actions,button,dialog:not(.pack-open),[role=status],
   .skip,.travel-home,footer,.hero::before,.hero .rule,.hero .cover,#main .image-frame,.offsite { display:none!important }
@@ -305,10 +306,10 @@ dialog::backdrop { background:#0c263caf }
     padding:0 0 5pt!important; text-align:left; background:none; text-shadow:none;
     color:var(--ink); break-inside:avoid; break-after:avoid
   }
-  .hero h1 { font:600 21pt/1.1 var(--display); color:inherit; margin:0; max-width:none }
+  .hero h1 { font:600 20pt/1.1 var(--display); color:inherit; margin:0; max-width:none }
   .hero .eyebrow { display:none }
-  .hero p,.hero .stage { margin:0; font-size:9pt; opacity:1 }
-  .print-heading { display:block; font:650 13pt/1.16 var(--display) }
+  .hero p,.hero .stage { margin:0; font-size:8pt; opacity:1 }
+  .print-heading { display:block; font:650 12pt/1.16 var(--display) }
   main :is(h2,h3,h4,caption) { break-after:avoid }
   li,h3 { break-inside:avoid }
 
@@ -316,19 +317,23 @@ dialog::backdrop { background:#0c263caf }
   .entry[hidden],.entry>.quick { display:block!important }
   .entry,.entry.expanded,.entry.transition {
     position:static; margin:0; padding:3.5pt 0; break-inside:avoid;
-    background:none; box-shadow:none; border:0; border-top:.6pt solid #98a9b3
+    background:none; box-shadow:none; border:0
+  }
+  /* Scale the rule so browsers don't round a fractional print border up to 1px. */
+  .entry::before {
+    content:""; display:block; height:1px; background:#d5d8db; transform:scaleY(.5);
+    margin:-3.5pt 0 3.5pt; print-color-adjust:exact; -webkit-print-color-adjust:exact
   }
   .entry>h2 { margin:0 }
-  .entry .quick { margin:2pt 0 0; font-size:10pt; font-variant-numeric:tabular-nums }
+  .entry .quick { margin:2pt 0 0; font-size:9pt; font-variant-numeric:tabular-nums }
   .quick-line { grid-template-columns:5em minmax(0,1fr); break-inside:avoid }
   .quick-line+.quick-line { margin-top:.8pt }
-  .quick .quick-line dt { font:600 8pt/1.3 "Source Serif 4",serif; letter-spacing:.06em; color:#354e60 }
+  .quick .quick-line dt { font:600 7pt/1.3 "Source Serif 4",serif; letter-spacing:.06em; color:#354e60 }
   .quick .quick-line dd { display:block }
   .quick .quick-line .event-brief { display:inline }
   .brief-label:has(+.print-label) { display:none }
   .print-label { display:inline }
   .quick .event-brief+.event-brief { margin-left:.8em }
-  .entry .quick .event-status { font-size:7.5pt; line-height:1.15; letter-spacing:.025em; vertical-align:.06em }
 
   /* Only warnings and non-agenda travel/stay text need the panel in print.
      Agenda travel and lodging are already present in the quick rows. */
@@ -336,49 +341,53 @@ dialog::backdrop { background:#0c263caf }
   .entry>.panel>:not(.warnings,.notes,.night),
   .entry>.panel>:is(.notes,.night):has(.event-detail) { display:none }
   .notices,.warnings {
-    margin:2pt 0 0; padding:1.5pt 5pt; border-left:2pt solid #97512a;
-    font-size:9.5pt; background:none; color:#542e1a
+    margin:2pt 0 0; padding:1.5pt 5pt; border-left:1pt solid #c7987c;
+    font-size:7.5pt; font-style:italic; line-height:1.3; background:none; color:#71462e
   }
   .notices { margin-bottom:6pt }
   .notices p,.warnings p { break-inside:avoid }
   .entry :is(.notes,.night) { margin:2pt 0 0; padding:0; border:0; background:none }
-  .entry :is(.notes h3,.night .tag,.night h4) { margin:0 .5em 0 0; font:600 9pt/1.25 "Source Serif 4",serif }
+  .entry :is(.notes h3,.night .tag,.night h4) { margin:0 .5em 0 0; font:600 8pt/1.25 "Source Serif 4",serif }
   .entry :is(.notes h3,.night .tag,.night h4,.lines,.lines p) { display:inline; padding:0; border:0 }
-  .entry .night .lines { font-size:9.5pt; color:inherit }
+  .entry .night .lines { font-size:8.5pt; color:inherit }
   .entry .lines p+p::before { content:" \00b7  " }
   main p+p { margin-top:.2em }
 
   /* Only an open journey contributes charts. Keep the route's hidden state. */
   .journey:has(>.route-body[hidden]),.charts { display:none }
   .journey { padding:3pt 0 6pt; border:0 }
-  .journey-copy { margin:2pt 0 4pt; padding:0; font-size:11pt; line-height:1.2 }
+  .journey-copy { margin:2pt 0 4pt; padding:0; font-size:10pt; line-height:1.2 }
   .journey:not([hidden])>.route-body:not([hidden])>.charts {
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5pt; align-items:start
+    display:block
   }
-  .journey .charts>.journey-frame:first-child:nth-last-child(odd) {
-    grid-column:1/-1; display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:9pt; align-items:center
+  /* The overview spans both columns. Paired maps share a baseline even when
+     their shapes differ. Keep every label inside the original view box. */
+  .chart-row { display:flex; gap:6pt; break-inside:avoid }
+  .chart-row+.chart-row { margin-top:6pt }
+  .journey-frame {
+    break-inside:avoid; padding:6px; background:white; border:1px solid #dadcde;
+    border-radius:0; flex:var(--chart-ratio,1) 1 0px
   }
-  .journey-frame { break-inside:avoid; padding:4pt; background:none; border-radius:0 }
-  .journey .geo-chart { max-height:50mm; max-width:95mm; margin:auto }
-  .chart-legend,.journey-foot { font-size:8.5pt; line-height:1.22; margin:3pt 0 0; color:inherit }
-  .chart-legend ol { columns:2; margin-top:2pt }
+  .journey .geo-chart { width:100%; height:auto; border-radius:0 }
+  .chart-legend,.journey-foot { font-size:6.5pt; line-height:1.28; margin:3pt 0 0; color:#3f4b52 }
+  .chart-legend ol { columns:2; margin-top:1.5pt }
 
   /* Dated guides end with the last day. Comparisons keep their research and tables. */
   .itinerary:not([hidden])~.resources,.comparisons>.references { display:none }
-  .comparisons,.resources { padding-top:5pt }
-  .comparisons h2,.resources h2 { font-size:16pt }
+  .comparisons,.resources { padding-top:5pt; --edge:#dadcde }
+  .comparisons h2,.resources h2 { font-size:15pt }
   .options { display:block; margin:0 }
-  .destination>h3 { font-size:14pt; margin:6pt 0 3pt }
+  .destination>h3 { font-size:13pt; margin:6pt 0 3pt }
   .weather { margin:4pt 0; padding:3pt 0; background:none }
   .facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5pt 12pt; padding:4pt 0 }
   .fact { break-inside:avoid; padding-top:3pt }
-  .fact h4 { font-size:12pt; margin-bottom:1pt }
-  .fact p,.fact a,main .references { font-size:9.5pt }
+  .fact h4 { font-size:11pt; margin-bottom:1pt }
+  .fact p,.fact a,main .references { font-size:8.5pt }
   main .references { gap:0 9pt }
   main .references a { display:inline; min-height:0 }
   .table-wrap { overflow:visible; margin:4pt 0 8pt }
-  .table-wrap table { table-layout:fixed; font-size:8.5pt }
-  .table-wrap caption { font-size:12pt; padding:3pt 0 }
+  .table-wrap table { table-layout:fixed; font-size:7.5pt }
+  .table-wrap caption { font-size:11pt; padding:3pt 0 }
   .table-wrap tr { break-inside:avoid }
   .table-wrap :is(td,th) { padding:3pt; min-width:0 }
 }

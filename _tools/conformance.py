@@ -339,7 +339,8 @@ _PROBE = r"""spec => {
           'committed events and badges');
         for(const badge of all('.event-status',node)) {
           const style=getComputedStyle(badge);
-          check(style.textTransform==='uppercase' && +style.fontWeight<=400,'lightweight event status');
+          check(style.textTransform==='uppercase' && +style.fontWeight<=400 &&
+                style.fontSize===(matchMedia('(max-width:768px)').matches?'9px':'10px'),'lightweight event status');
         }
       }
       for(const title of all('.event-detail strong',panel)) {
@@ -439,6 +440,7 @@ _PROBE = r"""spec => {
       const mid=e=>e.getBoundingClientRect().top+e.getBoundingClientRect().height/2;
       check(Math.abs(mid(bar)-mid(tools))<1 && (!dated || Math.abs(mid(strip)-mid(tools))<1),'single navigation row');
     }
+    check([...bar.children,tool('tripit')].every(e=>getComputedStyle(e).fontWeight==='400'),'regular navigation links');
     const tabs=all('button',strip).filter(shown);
     if (dated && strip.scrollWidth<=strip.clientWidth) {
       const left=tabs[0].getBoundingClientRect().left, right=tabs.at(-1).getBoundingClientRect().right;
@@ -643,7 +645,8 @@ _PROBE = r"""spec => {
       check(item.dataset.event===String(p.id) && text(one('h4',item))===norm(p.name) &&
         text(one('.event-number',item))===String(i+1),'event name and position');
       check(shown(badge) && badge.dataset.status===p.status && text(badge)===p.status &&
-        getComputedStyle(badge).textTransform==='uppercase' && +getComputedStyle(badge).fontWeight<=400,
+        getComputedStyle(badge).textTransform==='uppercase' && +getComputedStyle(badge).fontWeight<=400 &&
+        getComputedStyle(badge).fontSize==='10px',
         'event badge');
       check(shown(dates) && text(dates) && (!p.dates || same(all('a[href]',dates).map(a=>a.getAttribute('href')),
         p.dates.filter(d=>spec.rows.some(r=>r.date===d)).map(d=>'#day-'+d))),'event dates');
@@ -818,7 +821,29 @@ _PROBE = r"""spec => {
     const maps=spec.journey && !journey.hidden && toggle.getAttribute('aria-expanded')==='true';
     check(shown(journey)===maps && all('.geo-chart').filter(shown).length===(maps?spec.chartLabels.length:0),
           'print route visibility');
-    if (maps) check(text(one('.print-heading',journey))===norm(spec.routeName),'route title');
+    if (maps) {
+      check(text(one('.print-heading',journey))===norm(spec.routeName),'route title');
+      for (const pair of all('.chart-row',journey)) {
+        const frames=all('figure',pair);
+        let bottom;
+        for (const frame of frames) {
+          const f=frame.getBoundingClientRect(), m=one('.geo-chart',frame).getBoundingClientRect();
+          const c=one('.chart-legend',frame).getBoundingClientRect();
+          check([m.left-f.left,f.right-m.right,m.top-f.top].every(g=>g>=0 && g<=20) &&
+                c.top>=m.bottom && (bottom===undefined || Math.abs(bottom-m.bottom)<1),'aligned route prints');
+          bottom=m.bottom;
+        }
+      }
+    }
+    for (const badge of all('.quick .event-status')) {
+      const style=getComputedStyle(badge);
+      check(style.borderTopWidth==='0px' && style.backgroundColor!=='rgba(0, 0, 0, 0)' &&
+            style.fontSize==='8px','pastel print badge');
+    }
+    for (const note of all('.warnings p,.notices p')) {
+      const style=getComputedStyle(note);
+      check(style.fontStyle==='italic' && style.fontSize==='10px','secondary print note');
+    }
     entries.forEach((row,i)=>{
       const head=one('.print-heading',row), info=spec.rows[i];
       const parts=[...new Set([text(one('time',row)),info.title,...info.markers])].filter(Boolean);

@@ -6,9 +6,11 @@ function quickList(group) {
 
 function figure(chart) {
   const stops = chart.stops.map((s,i)=>el('li','',s.name));
-  return el('figure','journey-frame',drawChart(chart),
+  const frame=el('figure','journey-frame',drawChart(chart),
     el('figcaption','chart-legend',el('strong','',chart.title),
       field('span','',chart.description),field('ol','',stops)));
+  frame.style.setProperty('--chart-ratio',String(chart.extent[0]/chart.extent[1]));
+  return frame;
 }
 
 function noticeList(lines, cls) {
@@ -25,6 +27,18 @@ function hero(data) {
     field('div','stage',data.status)),{id:'top',tabindex:-1});
 }
 
+// Explicit pairs keep a map and its key together at a print page break.
+// On screen the rows are transparent to the responsive grid.
+function routeCharts(charts) {
+  const rows=[];
+  for (let i=0;i<charts.length;) {
+    const count=i===0 && charts.length%2 ? 1 : 2;
+    rows.push(collection('div','chart-row',charts.slice(i,i+count),figure));
+    i+=count;
+  }
+  return show(el('div','charts',rows),rows.length);
+}
+
 function journey(data) {
   const charts=data.charts;
   const hint=el('span','journey-hint');
@@ -37,7 +51,7 @@ function journey(data) {
     toggle.scrollIntoView({block:'start'});
   });
   const panel=attr(el('div','route-body',field('p','journey-copy',data.intro),
-    collection('div','charts',charts,figure),
+    routeCharts(charts),
     el('div','journey-foot',collection('div','',data.routeCaption,t=>el('p','',t)),end)
   ),{id:'journey-content','aria-labelledby':'journey-switch'});
   function expand(open) {
