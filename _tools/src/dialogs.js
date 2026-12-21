@@ -49,7 +49,7 @@ function dialogs(data, onPackingClose) {
   const stay=el('section','stay-pane',
     section('Stays',collection('div','facts',data.lodging,article)),
     section('Meals',collection('div','facts',data.meals,article)));
-  const pack=packingList(data,()=>host.close());
+  const {pane:pack,resetAdvice}=packingList(data,()=>host.close());
   const host=attr(el('dialog','',el('div','dialog-head',title,close),map,stay,pack),
     {'aria-labelledby':title.id});
   let subset=[], opener;
@@ -81,7 +81,10 @@ function dialogs(data, onPackingClose) {
   for(const ctrl of [region,category]) ctrl.addEventListener('change',refresh);
   host.addEventListener('close',()=>{
     if (host.open) return;
-    if (host.dataset.pane==='packing') onPackingClose();
+    if (host.dataset.pane==='packing') {
+      resetAdvice();
+      onPackingClose();
+    }
     else if (location.hash==='#'+host.dataset.pane) {
       history.replaceState(null,'',location.pathname+location.search);
     }

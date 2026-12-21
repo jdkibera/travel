@@ -94,9 +94,11 @@ function packingList(data,dismiss) {
     button('pack-print','Print all',()=>window.print()),
     button('pack-dismiss text-link','Close',dismiss));
   const excel=pack.sheet.split('/edit#')[0]+'/export?format=xlsx';
+  const advice=packingDrawer(data);
   const actions=el('div','pack-actions',filter,progress,note,
-    el('div','pack-links',link('Workbook ↗',pack.sheet),link('Excel ↓',excel)));
-  return el('section','pack-pane',heading,actions,
+    el('div','pack-links',advice.toggle,link('Workbook ↗',pack.sheet),link('Excel ↓',excel)));
+  const pane=el('section','pack-pane',heading,actions,advice.panel,
     el('div','pack-grid',groups.map(g=>g.box)),
     button('pack-close text-link','Close packing list ↑',dismiss));
+  return {pane,resetAdvice:advice.reset};
 }

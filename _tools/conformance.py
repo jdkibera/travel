@@ -78,7 +78,7 @@ def _expected(slug, trip, registry):
             filters.append(dict(label=name, dates=[d["date"] for d in days if name in d[kind]]))
     filters.append(dict(label="", dates=[d["date"] for d in days if d["transport"]]))
     return dict(path="/travel/" + slug + "/", labels=labels, rows=rows, filters=filters,
-                packing=trip['packing'], title=trip["title"], intro=trip["intro"], links=trip["links"],
+                facts=trip.get('packingFacts',{}),packing=trip['packing'], title=trip["title"], intro=trip["intro"], links=trip["links"],
                 routeName=trip['routeName'] or 'The journey',
                 chartLabels=[c['title'] for c in trip['charts'] if not c['option']],
                 options=[dict(name=o['name'],figures=[c['title'] for c in trip['charts'] if c['option']==o['id']],
@@ -738,6 +738,32 @@ def _packing(page, spec, stats):
         page.wait_for_function('p=>location.pathname===p && !location.hash && !document.querySelector("dialog").open',
                                arg=spec['path'])
     _require(pane.evaluate('node=>node.scrollWidth<=node.clientWidth+1'),'packing overflow')
+    toggle=pane.locator('.pack-toggle')
+    advice=pane.locator('.pack-advice')
+    start=pane.locator('.pack-grid').bounding_box()['y']
+    _require(toggle.inner_text()=='What to pack' and toggle.get_attribute('aria-expanded')=='false' and
+             toggle.evaluate("b=>b.nextElementSibling?.matches('a') && b.getAttribute('aria-controls')===document.querySelector('.pack-advice').id") and
+             advice.evaluate("e=>e.inert && e.offsetHeight===0 && !e.querySelector('a[href]')"),'packing drawer initially closed')
+    toggle.press('Enter')
+    headings=list(dict.fromkeys(item['heading'] for group in people for item in group['items']))
+    weather=spec['facts'].get('weather',[])
+    rules=spec['facts'].get('policies',[])
+    _require(toggle.get_attribute('aria-expanded')=='true' and
+             advice.locator('.pack-tips dt').all_text_contents()==headings and
+             all(v.strip() for v in advice.locator('.pack-tips dd').all_text_contents()) and
+             sorted(advice.locator('.pack-place a').evaluate_all('nodes=>nodes.map(a=>a.getAttribute("href"))'))==
+             sorted(w['source']['url'] for w in weather) and
+             advice.locator('.pack-policy a').evaluate_all('nodes=>nodes.map(a=>a.getAttribute("href"))')==
+             [rule['source']['url'] for rule in rules] and
+             advice.evaluate("""e=>!e.inert && e.querySelector('a[href]')!==null &&
+               [...e.querySelectorAll('a')].every(link=>link.href.startsWith('https://') && link.relList.contains('noreferrer')) &&
+               e.scrollWidth<=e.clientWidth+1 && e.offsetHeight>80 &&
+               Math.abs(e.getBoundingClientRect().bottom-e.nextElementSibling.getBoundingClientRect().top)<1""") and
+             pane.locator('.pack-grid').bounding_box()['y']>start+30, 'packing advice layout or sources')
+    toggle.press('Space')
+    _require(advice.evaluate("e=>e.inert && e.offsetHeight===0 && !e.querySelector('a[href]')"),'packing drawer retained links')
+    _require(abs(pane.locator('.pack-grid').bounding_box()['y']-start)<2,'drawer failed to restore layout')
+    stats['advice_checks']=stats.get('advice_checks',0)+1
     box=pane.locator('input').first
     state=box.is_checked()
     box.press('Space')
@@ -754,6 +780,7 @@ def _packing(page, spec, stats):
                  pane.locator('.pack-shared').count()==0 and
                  pane.locator('.pack-name:visible').count()==len(people[0]['items']),
                  'packing person filter')
+    toggle.click()
     before=page.evaluate('window.__releaseSink.prints')
     qr=pane.locator('.pack-qr svg')
     shade=qr.locator('path').evaluate('e=>getComputedStyle(e).fill')
@@ -761,7 +788,7 @@ def _packing(page, spec, stats):
     _require(page.evaluate('window.__releaseSink.prints')==before+1, 'packing print')
     page.emulate_media(media='print')
     _require(pane.locator('.pack-name:visible').count()==sum(len(g['items']) for g in pack['groups'])
-             and not page.locator('main').is_visible() and pane.locator('.pack-qr svg').is_visible(),
+             and not advice.is_visible() and not page.locator('main').is_visible() and pane.locator('.pack-qr svg').is_visible(),
              'packing print inventory')
     size=qr.bounding_box()
     _require(all(abs(size[axis]-7*96/25.4)<.2 for axis in ('width','height')) and
@@ -984,7 +1011,7 @@ def run(root, records, registry, password, base=None, widths=(1280, 390, 320)):
                 browser.close()
         _require(stats["screens"] == len(specs)*len(widths) and
                  stats["day_checks"] == stats["dates"]*len(widths) and
-                 stats["direct_links"] == stats["dates"] and stats["packing_checks"]==stats["screens"]
+                 stats["direct_links"] == stats["dates"] and stats["advice_checks"]==stats["packing_checks"]==stats["screens"]
                  and stats["packing_links"]==len(specs), "incomplete coverage")
         return stats
     except ConformanceError as exc:

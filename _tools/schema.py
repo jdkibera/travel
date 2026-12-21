@@ -244,9 +244,55 @@ def day(d,categories):
     many(d['resources'],link)
 
 
+def packing_facts(facts, days):
+    """Only reference weather and sourced venue policies belong in the private records."""
+    fields(facts, 'weather policies')
+    locations={name for d in days for name in d['locations']}
+    dates={d['date'] for d in days}
+    import climate
+    assigned=set()
+    undated={d['date'] for d in days if not d['locations']}
+    def reference(place):
+        fields(place, 'name locations dates lat lon monthly archive source')
+        text(place['name'], True)
+        names(place['locations'])
+        owners=set(place['locations'])
+        names(place['dates'])
+        extra=set(place['dates'])
+        require(extra<=undated and (owners or extra),'Only add dates without a named location')
+        undated.difference_update(extra)
+        require(owners<=locations and not owners.intersection(assigned), 'Unknown or repeated weather location')
+        assigned.update(owners)
+        for key,limit in [('lat',90),('lon',180)]:
+            value=place[key]
+            require(type(value) in (float,int) and -limit<=value<=limit and value==round(value,2),
+                    'Use a public reference town to two decimals at most')
+        require(place['archive']==climate.archive_url(place['lat'],place['lon']),
+                'Expected matching Open-Meteo ERA5 reference and period')
+        months=place['monthly']
+        require(type(months) is list and len(months)==12 and all(
+            type(row) is list and len(row)==3 and all(type(n) is int for n in row)
+            and -150<=row[0]<=row[1]<=160 and 0<=row[2]<=100 for row in months),
+            'Expected 12 monthly mean lows, highs (F) and wet-day percentages')
+        link(place['source'])
+        require(place['source']['url'].startswith('https://'), 'Use a public weather source')
+    def policy(rule):
+        fields(rule,'dates kind fact source')
+        names(rule['dates'])
+        require(rule['dates'] and set(rule['dates'])<=dates and sorted(rule['dates'])==rule['dates'],
+                'Policy must match itinerary dates')
+        require(rule['kind'] in ('required','conditional'),'Unknown packing policy')
+        text(rule['fact'],True)
+        link(rule['source'])
+        require(rule['source']['url'].startswith('https://'),'Link the venue policy')
+    many(facts['weather'],reference)
+    many(facts['policies'],policy)
+
+
 def trip(t,groups):
     fields(t,'version title browserTitle eyebrow dates party status photo alt intro routeName routeCaption card '
-             'places lodging meals options resources tables credits notices links days charts packing'+(' packingKeys' if 'packingKeys' in t else ''))
+             'places lodging meals options resources tables credits notices links days charts packing'+(' packingKeys' if 'packingKeys' in t else '')
+             +(' packingFacts' if 'packingFacts' in t else ''))
     if 'packingKeys' in t:
         aliases=t['packingKeys']
         require(type(aliases) is dict and len(aliases)<=30000 and all(
@@ -289,6 +335,8 @@ def trip(t,groups):
     cats=[k for k,_ in groups]
     many(t['days'],lambda d:day(d,cats))
     require(t['days'] or t['options'],'Empty guide')
+    if 'packingFacts' in t:
+        packing_facts(t['packingFacts'], t['days'])
     rows=[d['sheet'] for d in t['days'] if d['sheet']]
     require(len(rows)==len(set(rows)), 'Repeated day target')
     if targets['sheet']:
@@ -296,7 +344,7 @@ def trip(t,groups):
     dates=[d['date'] for d in t['days']]
     require(all((date(b)-date(a)).days==1 for a,b in zip(dates,dates[1:])),'Dates not consecutive')
     aliases={}
-    reserved={'map','stays','packing','top','main','resources','journey-switch','journey-content','dialog-heading','packing-heading'}
+    reserved={'map','stays','packing','top','main','resources','journey-switch','journey-content','dialog-heading','packing-heading','packing-advice','packing-trigger'}
     for d in t['days']:
         iso=d['date']
         when=date(iso)

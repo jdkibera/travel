@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 import schema
 from schema import require, encoded
 import conformance
+import climate
 import travel
 import packing
 
@@ -63,6 +64,12 @@ def fixture():
         trip['packing']['sheet']='https://docs.google.com/spreadsheets/d/'+slug+'/edit#gid=0'
         policy['assignments'][slug]='standard'
         trips[slug]=trip
+    for t in trips.values():
+        if t['days']:
+            t['packingFacts']=dict(weather=[dict(name='Town',locations=['River','Bay'],dates=[],lat=1.2,lon=0,archive=climate.archive_url(1.2,0),
+                  monthly=[[41,63,25] for _ in range(12)],source=dict(text='Weather',url='https://example.org/weather'))],
+                  policies=[dict(dates=[t['days'][0]['date']],kind='required',fact='Shoes on deck.',
+                                 source=dict(text='Boat',url='https://example.org/boat'))])
     return trips,policy
 
 
@@ -87,6 +94,15 @@ def admission():
         lambda t:t['days'][1].update(legacy=['jan1']),
         lambda t:t['days'][1].update(legacy=['map']),
         lambda t:t.update(template='one-off'),
+        lambda t:t['packingFacts'].update(layout='one-off'),
+        lambda t:t['packingFacts']['weather'][0].update(monthly=[[55,11,20]]*12),
+        lambda t:t['packingFacts']['weather'][0].update(lat=1.2345),
+        lambda t:t['packingFacts']['weather'][0].update(locations=['Away']),
+        lambda t:t['packingFacts']['weather'][0].update(archive='https://example.org/'),
+        lambda t:t['packingFacts']['weather'][0].update(dates=['2040-01-01']),
+        lambda t:t['packingFacts']['policies'][0].update(dates=['2041-03-01']),
+        lambda t:t['packingFacts']['policies'][0].update(kind='custom'),
+        lambda t:t['packingFacts']['policies'][0]['source'].update(url='javascript:noop'),
         lambda t:t['packing'].update(css='wrong'),
         lambda t:t['packing']['groups'][0]['items'][0].update(checked='false'),
         lambda t:t['packing']['groups'][0].update(name='Extra'),
@@ -219,6 +235,12 @@ def compare(page,origin,secret,records,registry):
                             ==['Tops · 4','Bottoms · 3'] and
                             page.locator('.pack-group .pack-category').last.locator('.pack-name').all_text_contents()
                             ==['T-shirt · 2'],'Packing category or item order')
+                page.locator('.pack-toggle').click()
+                page.mouse.move(0,0)
+                require(page.locator('.pack-advice').is_visible() and
+                        page.locator('.pack-tips dt').last.text_content()=='New group' and
+                        page.locator('.pack-policy strong').text_content()=='Required',
+                        'Advice omitted a new category or sourced policy')
                 shot=page.screenshot(mask=[page.locator('.pack-qr')],animations='disabled')
                 if packing_baseline is not None:
                     require(shot==packing_baseline,f'Packing pixels changed with identity at {width} for {kind}')
@@ -259,6 +281,47 @@ def compare(page,origin,secret,records,registry):
     return dict(pixel_pairs=pairs,packing_pairs=packing_pairs,ui_mutations=len(changes),day_combinations=24)
 
 
+def check_advice(tab):
+    # Exercise the actual pure rules without making a third-party request.
+    tests="""async () => {
+      const place={locations:['Bay'],dates:[],lat:12.34,lon:56.78,monthly:Array(12).fill([47,69,27])};
+      const data={packingFacts:{weather:[place]},days:['2038-12-31','2039-01-01','2039-01-20'].map(date=>({
+        zone:'UTC',date,locations:['Bay'],title:'No swimming. Watch the fishing boats. Hike packing.',
+        summary:[],events:[],groups:[]}))};
+      const stops=packingStops(data,new Date('2038-12-30T18:00Z'));
+      if(Object.keys(packingSignals(data)).length||stops[0].upcoming.length!==2) return false;
+      data.days[0].title='Ski lesson was canceled. The hotel pool will be closed all day. Walk past the ferry.';
+      data.days[0].locations.push('Ridge');
+      const gaps=packingGaps(data.days,stops);
+      const c=comparisonWeather({days:[],options:[{weather:[['Weather — May · Low · 64°F'],['Weather — May · High · 999°F']]}]});
+      const {ski,water,boat}=packingSignals(data);
+      if(ski||water||boat||c||gaps.length!==1||!gaps[0].includes('Ridge')||!gaps[0].includes('Dec 31')) return false;
+      data.days[0].title='Ski lesson and hotel pool';
+      data.days[0].groups=[{items:[{body:['Ski lesson was canceled. Pool closed, hike in closed-toe shoes instead.']}]}];
+      const mixed=packingSignals(data);
+      if(mixed.ski||mixed.water||mixed.hike!==data.days[0].date) return false;
+      data.days[0].notices=[['Hike postponed']];
+      data.days[1].title='Outdoors';
+      data.days[1].groups=[{items:[{body:[{text:'Hike'},' and swim. Nice dinner.']}]}];
+      const tags=packingSignals(data);
+      if(!['hike','water','dinner'].every(key=>tags[key]==='2039-01-01')) return false;
+      const d={time:['2038-12-30','2038-12-31','2039-01-01'],temperature_2m_min:[-30,43,null],
+        temperature_2m_max:[-12,65,60],precipitation_probability_max:[0,60,20],wind_speed_10m_max:[5,21,14]};
+      const fetch=async (url,opts)=>{
+        if(opts.credentials!=='omit'||opts.referrerPolicy!=='no-referrer'||url.includes('2038')||
+          !url.startsWith('https://api.open-meteo.com/v1/forecast?')) throw Error('Weather request scope');
+        return {ok:true,json:async()=>({daily:d,daily_units:{temperature_2m_min:'°F',temperature_2m_max:'°F',
+          precipitation_probability_max:'%',wind_speed_10m_max:'mp/h'}})};
+      };
+      const rows=packingWeather(stops,new Map([[place,await packingForecast(stops[0])]]));
+      return rows.length===2&&rows[0].live&&rows[0].low===43&&rows[0].wet===60&&
+        !rows[1].live&&rows[1].dates.length===2&&rows[1].low===47;
+    }"""
+    js=(travel.SRC/'packing-advice.js').read_text()
+    require(tab.evaluate(tests.replace('async () => {','async () => {\n'+js+'\n',1)),
+            'Packing forecast boundary, negation, or activity change')
+
+
 def run(site):
     result=dict(refused_inputs=admission(),rejected_artifacts=2)
     records,policy=fixture()
@@ -284,7 +347,9 @@ def run(site):
                 route.fulfill(path=file,content_type=mimetypes.guess_type(file)[0])
             context.route('**/*',respond)
             context.add_init_script(script=conformance._STUBS)
-            result.update(compare(context.new_page(),origin,secret,records,policy))
+            tab=context.new_page()
+            check_advice(tab)
+            result.update(compare(tab,origin,secret,records,policy))
         finally:
             browser.close()
     return result

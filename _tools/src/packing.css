@@ -70,7 +70,61 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   .pack-links { gap:0 11px }
   .pack-note { line-height:1.3 }
 }
+/* Packing advice occupies normal flow. Collapsed links leave the tab order. */
+.pack-toggle,.pack-refresh,.pack-collapse { display:inline-flex; gap:8px; align-items:center; white-space:nowrap; min-height:34px }
+.pack-toggle::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
+.pack-toggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
+.pack-toggle { scroll-margin-block-start:155px }
+.pack-advice { display:grid; grid-template-rows:1fr; visibility:visible; font-size:13px; line-height:1.45 }
+.pack-advice[inert] { grid-template-rows:0fr; visibility:hidden }
+.pack-slide { min-height:0; overflow:hidden }
+.pack-guide { padding:0 0 16px }
+.pack-guidance { background:var(--wash); border-top:2px solid var(--sea); padding:12px 17px 6px }
+.pack-outlook { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:0 20px }
+.pack-conditions { flex:1 1 620px; min-width:0 }
+.pack-place { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; color:var(--ink) }
+.pack-place a { font-weight:600; min-width:8em }
+.pack-period { min-width:9em }
+.pack-weather-kind,.pack-tips dt,.pack-policy strong { font:600 10px/1.4 Arial,sans-serif; color:var(--sea); letter-spacing:.11em; text-transform:uppercase }
+.pack-place strong { font-variant-numeric:tabular-nums }
+.pack-source,.pack-update,.pack-optional { margin-top:4px; color:var(--muted); font-size:12px }
+.pack-forecast,.pack-foot { display:flex; align-items:center; gap:0 14px; flex-wrap:wrap }
+.pack-forecast { flex:0 1 265px }
+.pack-forecast .pack-update { margin:0; line-height:1.3 }
+@media screen and (min-width:960px) {
+  .pack-conditions:has(.pack-place) { display:grid; grid-template-columns:minmax(7em,auto) auto auto max-content minmax(9em,1fr); column-gap:12px; align-items:baseline }
+  .pack-place { display:contents }
+  .pack-source { grid-column:1/-1 }
+  .pack-forecast .pack-refresh { margin-top:-7px }
+}
+@media screen and (max-width:959px) {
+  .pack-forecast { flex:1 1 100% }
+}
+.pack-refresh:disabled { color:var(--muted); cursor:wait }
+.pack-tips { margin:10px 0 0; border-block:1px solid #cbdde0; padding:12px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr)); gap:13px 18px }
+.pack-tips dd { margin-top:3px }
+.pack-foot { padding-top:4px; justify-content:space-between; font-size:12px }
+.pack-foot > div { flex:1 1 230px }
+.pack-foot p { margin-top:0 }
+.pack-policy strong { color:var(--clay) }
+@media screen and (prefers-reduced-motion:no-preference) {
+  .pack-advice { transition:grid-template-rows .24s ease,visibility 0s }
+  .pack-advice[inert] { transition-delay:0s,.24s }
+  .pack-toggle::after { transition:transform .2s ease }
+}
+@media screen and (max-width:690px) {
+  .pack-guidance { padding:10px 12px 4px }
+  .pack-place { gap:1px 9px }
+  .pack-place+.pack-place { margin-top:7px }
+  .pack-place a,.pack-period { min-width:0 }
+  .pack-period { flex:1 1 58% }
+  .pack-conditions-detail { max-width:100% }
+  .pack-tips { grid-template-columns:minmax(0,1fr); gap:10px }
+  .pack-toggle,.pack-links a { min-height:38px }
+  .pack-foot { padding-top:9px }
+}
 @media print {
+  .pack-advice { display:none!important }
   body:has(dialog.pack-open[open]) { overflow:visible; color:black; background:white }
   body:has(dialog.pack-open[open]) > :not(dialog) { display:none!important }
   dialog.pack-open[open] { display:block!important; position:static; width:100%; height:auto; max-height:none; overflow:visible; margin:0; padding:0; border:none; color:black; background:white }
