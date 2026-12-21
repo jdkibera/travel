@@ -755,12 +755,18 @@ def _packing(page, spec, stats):
                  pane.locator('.pack-name:visible').count()==len(people[0]['items']),
                  'packing person filter')
     before=page.evaluate('window.__releaseSink.prints')
+    qr=pane.locator('.pack-qr svg')
+    shade=qr.locator('path').evaluate('e=>getComputedStyle(e).fill')
     pane.locator('.pack-print').click()
     _require(page.evaluate('window.__releaseSink.prints')==before+1, 'packing print')
     page.emulate_media(media='print')
     _require(pane.locator('.pack-name:visible').count()==sum(len(g['items']) for g in pack['groups'])
              and not page.locator('main').is_visible() and pane.locator('.pack-qr svg').is_visible(),
              'packing print inventory')
+    size=qr.bounding_box()
+    _require(all(abs(size[axis]-7*96/25.4)<.2 for axis in ('width','height')) and
+             qr.locator('path').evaluate('e=>getComputedStyle(e).fill')==shade,
+             'packing print QR size or color')
     if page.context.browser.browser_type.name=='chromium' and page.viewport_size['width']==1280:
         for paper in ('Letter','A4'):
             raw=page.pdf(format=paper,margin={k:'0.4in' for k in ('left','top','right','bottom')})

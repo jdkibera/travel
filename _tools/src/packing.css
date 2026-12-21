@@ -7,8 +7,11 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
 .pack-title { flex:auto }
 .pack-title h3 { font-size:clamp(24px,2.4vw,30px); line-height:1.05 }
 .pack-dates { margin:4px 0 0; color:var(--muted); font-size:13px }
-.pack-qr { flex:0 0 var(--control); width:var(--control); margin-inline:6px; line-height:0; color:var(--clay); background:white }
-.pack-qr svg { width:100%; height:var(--control); display:block; overflow:visible }
+.pack-qr { flex:0 0 var(--control); width:var(--control); margin-inline:6px; line-height:0; background:white }
+.pack-qr svg {
+  width:100%; height:var(--control); display:block; overflow:visible;
+  color:var(--sea); color:color-mix(in srgb,var(--sea) 86%,white);
+}
 .pack-actions { flex-wrap:wrap; gap:3px 16px; padding:7px 0 10px; font-size:13px }
 .pack-links { display:flex; flex-wrap:wrap; gap:0 16px }
 .pack-actions a { display:flex; align-items:center; min-height:34px }
@@ -73,7 +76,7 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   dialog.pack-open[open] { display:block!important; position:static; width:100%; height:auto; max-height:none; overflow:visible; margin:0; padding:0; border:none; color:black; background:white }
   dialog.pack-open::backdrop { display:none; background:transparent }
   .pack-actions,.pack-pane input,.pack-pane button { display:none!important }
-  .pack-pane { --control:14mm; font:8.7pt/1.12 Arial,sans-serif }
+  .pack-pane { --control:7mm; font:8.7pt/1.12 Arial,sans-serif }
   .pack-head { position:static; padding:2mm 0 2.5mm; border-color:var(--ink); margin-bottom:2.7mm }
   .pack-title h3 { font-size:19pt }
   .pack-dates { font:9pt/1.2 Georgia,serif; margin-top:1.3mm }

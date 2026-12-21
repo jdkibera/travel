@@ -24,8 +24,7 @@ MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 # Pinned, inert assets for browsers still holding the previous HTML. Rotate
 # at each bundle release. Only bundles() can supply assets to a new gate.
 CACHED_ASSETS = {
-    "assets/guide-1259bf179d7dc2783b85.css": "1259bf179d7dc2783b858b39f9ac02eae64ec83ffbbcc1b2ac9e8e1c13b6b37a",
-    "assets/guide-e802b5c66f6a1b64eb04.js": "e802b5c66f6a1b64eb04b076b3958ade4824103a584f80f96c7d1316aab877d8"
+    "assets/guide-d61d128c950e10dcfab3.css": "d61d128c950e10dcfab3a9574592b63cd698a7044fd1aab4b953f21992dc87a8"
 }
 
 
