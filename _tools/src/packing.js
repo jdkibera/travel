@@ -1,18 +1,21 @@
 // The sealed workbook snapshot supplies labels and initial checks. Browser changes
 // are private to an opaque per-item key. No name, item or sheet URL is stored.
-function packingList(data,dismiss) {
-  const pack = data.packing;
+function packingList(data,dismiss,latestPacking) {
+  const pack = {...data.packing}; // Last authenticated release, separate from temporary imports.
   const progress = attr(el('span','pack-total'),{'aria-live':'polite'});
   const note = el('p','pack-note');
-  note.textContent='Checks stay in this browser. Workbook changes sync hourly.';
+  const checksNote='Checks stay in this browser.';
+  let storage=true;
+  note.textContent=checksNote;
   function unavailable() {
+    storage=false;
     note.textContent = 'Storage unavailable. Checks last until you leave this page. Use the workbook to save them.';
   }
-  const filter = attr(el('select','pack-filter',new Option('Everyone','all')),
+  const filter = attr(el('select','pack-filter'),
     {'aria-label':'Show packing list for'});
-  const savedItems=new Map();
-  const groups = pack.groups.map((group,index)=>{
-    filter.add(new Option(group.name,String(index)));
+  const grid=el('div','pack-grid');
+  let savedItems=new Map(), groups=[];
+  function renderGroup(group,next) {
     const count=el('span','pack-count');
     const checks=[];
     const sections=[];
@@ -23,13 +26,15 @@ function packingList(data,dismiss) {
         'aria-label':[group.name,category,item.label].join(' · ')});
       const key = 'travel.pack.v1.'+item.key;
       input.checked=item.checked;
-      savedItems.set(key,{input,item});
+      const existing=savedItems.get(key);
+      if(existing && existing.input.checked!==existing.item.checked) input.checked=existing.input.checked;
+      next.set(key,{input,item});
       try {
         const saved=localStorage.getItem(key);
         if (saved!==null) {
           const baseline=item.checked?'1':'0';
           if (saved===baseline+'1' || saved===baseline+'0') input.checked=saved[1]==='1';
-          else localStorage.removeItem(key);
+          // Reading an older baseline must not erase another tab’s override.
         }
       } catch { unavailable() }
       checks.push(input);
@@ -50,7 +55,26 @@ function packingList(data,dismiss) {
       el('h4','',group.name,count),
       content,show(el('p','pack-empty','No items yet'),!checks.length));
     return {box,count,checks};
-  });
+  }
+  function replace(next,local) {
+    const current=data.packing;
+    const selected=current.groups[filter.value]?.name;
+    const {title,groups:people}=next;
+    const items=new Map();
+    const boxes=people.map(g=>renderGroup(g,items));
+    const index=people.findIndex(g=>g.name===selected);
+    filter.replaceChildren(new Option('Everyone','all'),...people.map((g,i)=>new Option(g.name,String(i))));
+    filter.value=index<0?'all':String(index);
+    grid.replaceChildren(...boxes.map(g=>g.box));
+    groups=boxes;
+    savedItems=items;
+    data.packing=next;
+    if(!local) Object.assign(pack,next);
+    heading.querySelector('h3').textContent=title;
+    if(storage) note.textContent=(local?'CSV in this tab. ':'')+checksNote;
+    advice.update();
+    update();
+  }
   function update() {
     let n=0, total=0;
     groups.forEach(({box,count,checks},i)=>{
@@ -75,7 +99,6 @@ function packingList(data,dismiss) {
   window.addEventListener('storage',e=>{if(!e.key||savedItems.has(e.key)) reloadChecks(e.key)});
   window.addEventListener('pageshow',()=>reloadChecks());
   filter.addEventListener('change',update);
-  update();
   // Render only first-party, locally generated QR modules. The quiet zone is four modules.
   const ns='http://www.w3.org/2000/svg';
   const size=pack.qr.length+8;
@@ -95,10 +118,11 @@ function packingList(data,dismiss) {
     button('pack-dismiss text-link','Close',dismiss));
   const excel=pack.sheet.split('/edit#')[0]+'/export?format=xlsx';
   const advice=packingDrawer(data);
-  const actions=el('div','pack-actions',filter,progress,note,
-    el('div','pack-links',advice.toggle,link('Workbook ↗',pack.sheet),link('Excel ↓',excel)));
-  const pane=el('section','pack-pane',heading,actions,advice.panel,
-    el('div','pack-grid',groups.map(g=>g.box)),
+  const sync=packingSync(pack,latestPacking,replace);
+  const actions=el('div','pack-actions',filter,progress,note,sync.trigger,
+    el('div','pack-links',advice.toggle,outbound('Workbook',pack.sheet),link('Excel ↓',excel)));
+  replace(pack,false);
+  const pane=el('section','pack-pane',heading,actions,sync.panel,advice.panel,grid,
     button('pack-close text-link','Close packing list ↑',dismiss));
-  return {pane,resetAdvice:advice.reset};
+  return {pane,resetPacking:()=>{sync.reset();advice.reset()}};
 }

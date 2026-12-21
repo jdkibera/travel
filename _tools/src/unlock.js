@@ -7,8 +7,10 @@ async function start(){
    if (url.href!==location.href) history.replaceState(history.state,'',url);
  }
  const overview = new URL('./',location.href);
- async function readOverview(cache) {
-   const response = await fetch(overview,{mode:'same-origin',redirect:'error',cache});
+ async function readOverview(cache,signal) {
+   const url=new URL(overview);
+   if(signal) url.searchParams.set('packing',String(Date.now()));
+   const response = await fetch(url,{mode:'same-origin',redirect:'error',cache,signal});
    if (!response.ok) throw Error();
    return JSON.parse((await response.text()).match(/<script id="sealed" type="application\/json">(.*?)<\/script>/)[1]);
  }
@@ -60,7 +62,13 @@ async function start(){
    }
    document.body.className='';
    if(model.kind==='catalog') indexPage(model.cards);
-   else if(model.kind==='guide') guidePage(model.data);
+   else if(model.kind==='guide') guidePage(model.data,async signal=>{
+     const fresh=await readOverview('no-store',signal);
+     if(fresh.salt!==salt||fresh.iterations!==iterations) throw Error();
+     const page=JSON.parse(await decrypt(fresh));
+     if(page.kind!=='guide'||page.version!==model.version||stale(page)) throw Error();
+     return page.data.packing;
+   });
    else throw Error('Invalid guide');
  }
  form.onsubmit=e=>{e.preventDefault();status.textContent='';unlock().catch(failed)};

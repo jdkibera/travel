@@ -16,7 +16,7 @@ function filtersFor(days) {
   return groups;
 }
 
-function guidePage(data) {
+function guidePage(data,latestPacking) {
   document.title=data.browserTitle;
   const days=data.days;
   const urlRoot=new URL('/travel/'+location.pathname.split('/')[2]+'/',location.origin);
@@ -37,7 +37,7 @@ function guidePage(data) {
   }
   const packing=link('Packing list',urlRoot.pathname+'packing');
   let packingStatus='closed', packingEntry=null;
-  const overlay=dialogs(data,onPackingClose);
+  const overlay=dialogs(data,onPackingClose,latestPacking);
   const route=journey(data);
   const rows=days.map((d,i)=>{
     const pins=data.places.filter(p=>p.dates.includes(d.date));
@@ -74,9 +74,9 @@ function guidePage(data) {
     ['stays',show(button('','Stays & meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
     ['packing',packing],
     ['print',button('','Print',()=>window.print())],
-    ['maps',link('Google Maps ↗',data.links.maps)],
-    ['tripit',link('TripIt ↗',data.links.tripit)],
-    ['sheet',link('Google Sheet ↗',data.links.sheet)],
+    ['maps',outbound('Google Maps',data.links.maps)],
+    ['tripit',outbound('TripIt',data.links.tripit)],
+    ['sheet',outbound('Google Sheet',data.links.sheet)],
     ['count',count]
   ];
   const toolbar=attr(el('div','toolbar',controls.map(([key,node])=>attr(node,{'data-action':key}))),
@@ -90,7 +90,8 @@ function guidePage(data) {
     show(button('text-link','Places KML',()=>downloadPlaces(data.places,'kml')),data.places.some(p=>p.lat!==null))
   ),data.places.length);
   const credits=show(el('details','',el('summary','','Sources & credits'),stack(data.credits)),data.credits.length);
-  const footer=el('footer','',downloads,credits,link('Back to top ↑','#top'));
+  const iconCredit=link('Link icon by th studio · Flaticon','https://www.flaticon.com/free-icon/link_2990159','icon-credit');
+  const footer=el('footer','',downloads,credits,link('Back to top ↑','#top'),iconCredit);
   document.body.replaceChildren(link('Skip to content','#main','skip'),hero(data),main,footer,overlay.host,status);
   history.scrollRestoration='manual';
   function applyFilter(index) {

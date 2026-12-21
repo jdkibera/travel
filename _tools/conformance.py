@@ -309,6 +309,10 @@ _PROBE = r"""spec => {
           'day inventory');
     check(new Set(all('[id]').map(e=>e.id)).size===all('[id]').length,'duplicate ID');
     check(!dialog.open && !shown(dialog),'initial dialog');
+    check(!document.body.textContent.includes('\u2197') && all('footer .icon-credit').length===1,
+          'external link mark or credit');
+    check(all('.toolbar a[target="_blank"], a[data-row][target="_blank"], .pack-links a:first-of-type').every(a=>
+      a.querySelectorAll('.offsite[aria-hidden=true]').length===1),'missing external icon');
     present(nav,dated,'filters'); present(bar,true,'toolbar');
     check(filters.length===spec.filters.length && filters.length===all('button',nav).length &&
           filters[0].dataset.filter==='all' && filters.at(-1).dataset.filter==='travel' &&
@@ -764,7 +768,13 @@ def _packing(page, spec, stats):
     _require(advice.evaluate("e=>e.inert && e.offsetHeight===0 && !e.querySelector('a[href]')"),'packing drawer retained links')
     _require(abs(pane.locator('.pack-grid').bounding_box()['y']-start)<2,'drawer failed to restore layout')
     stats['advice_checks']=stats.get('advice_checks',0)+1
-    box=pane.locator('input').first
+    _require(advice.evaluate("""p=>[...p.querySelectorAll('a')].every(a=>
+             a.querySelectorAll('.offsite[aria-hidden=true]').length===1)"""),'packing source icon')
+    sync=pane.locator('.pack-sync')
+    info=pane.locator('.pack-import')
+    _require(sync.is_visible() and sync.get_attribute('aria-label')=='Refresh packing list' and
+             sync.locator('svg').is_visible() and not info.is_visible(),'packing refresh control')
+    box=pane.locator('input[type=checkbox]').first
     state=box.is_checked()
     box.press('Space')
     _require(box.is_checked()!=state,'packing toggle')
@@ -781,6 +791,15 @@ def _packing(page, spec, stats):
                  pane.locator('.pack-name:visible').count()==len(people[0]['items']),
                  'packing person filter')
     toggle.click()
+    # A reload of the current protected release must not lose active state.
+    sync.press('Enter')
+    page.wait_for_function("()=>!document.querySelector('.pack-sync').hasAttribute('aria-busy')")
+    download=pack['sheet'].replace('/edit#','/export?format=csv&')
+    _require(info.is_visible() and info.locator('a').get_attribute('href')==download and
+             info.locator('.pack-result').text_content()=='No changes to the published list.' and
+             pane.locator('select').input_value()=='0' and advice.is_visible() and
+             pane.evaluate('node=>node.scrollWidth<=node.clientWidth+1'),'published packing refresh')
+    stats['refresh_checks']=stats.get('refresh_checks',0)+1
     before=page.evaluate('window.__releaseSink.prints')
     qr=pane.locator('.pack-qr svg')
     shade=qr.locator('path').evaluate('e=>getComputedStyle(e).fill')
@@ -788,7 +807,7 @@ def _packing(page, spec, stats):
     _require(page.evaluate('window.__releaseSink.prints')==before+1, 'packing print')
     page.emulate_media(media='print')
     _require(pane.locator('.pack-name:visible').count()==sum(len(g['items']) for g in pack['groups'])
-             and not advice.is_visible() and not page.locator('main').is_visible() and pane.locator('.pack-qr svg').is_visible(),
+             and not advice.is_visible() and not info.is_visible() and not page.locator('main').is_visible() and pane.locator('.pack-qr svg').is_visible(),
              'packing print inventory')
     size=qr.bounding_box()
     _require(all(abs(size[axis]-7*96/25.4)<.2 for axis in ('width','height')) and
@@ -1011,7 +1030,7 @@ def run(root, records, registry, password, base=None, widths=(1280, 390, 320)):
                 browser.close()
         _require(stats["screens"] == len(specs)*len(widths) and
                  stats["day_checks"] == stats["dates"]*len(widths) and
-                 stats["direct_links"] == stats["dates"] and stats["advice_checks"]==stats["packing_checks"]==stats["screens"]
+                 stats["direct_links"] == stats["dates"] and stats["advice_checks"]==stats["packing_checks"]==stats["refresh_checks"]==stats["screens"]
                  and stats["packing_links"]==len(specs), "incomplete coverage")
         return stats
     except ConformanceError as exc:

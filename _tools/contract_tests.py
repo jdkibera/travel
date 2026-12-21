@@ -322,6 +322,62 @@ def check_advice(tab):
             'Packing forecast boundary, negation, or activity change')
 
 
+def check_refresh(tab,origin,secret,records):
+    import csv
+    import io
+    slug='standard-alpha'
+    conformance._load(tab,origin+slug+'/packing',secret,'.pack-pane')
+    tab.locator('.pack-filter').select_option('0')
+    tab.locator('.pack-toggle').click()
+    tab.locator('.pack-group input').first.check()
+    tab.locator('.pack-sync').click()
+    tab.wait_for_function("()=>!document.querySelector('.pack-sync').hasAttribute('aria-busy')")
+    require(tab.locator('.pack-group input').first.is_checked(),'Lost local progress after refresh')
+    rows=[['Open list','River packing list'],['Category','Added','✓','Traveler','✓'],
+          ['Clothing','Shirt, "blue"', 'TRUE','4 tops','FALSE'],['','','','Socks · 6','TRUE'],
+          ['Test group','','','Size 6','FALSE'],['','','','Size 6','FALSE']]
+    def upload(matrix):
+        data=io.StringIO()
+        csv.writer(data).writerows(matrix)
+        tab.locator('.pack-import input').set_input_files(dict(
+            name='list.csv',mimeType='text/csv',buffer=data.getvalue().encode('utf-8-sig')))
+        tab.wait_for_function("()=>!document.querySelector('.pack-sync').hasAttribute('aria-busy')")
+        return tab.locator('.pack-result').text_content()
+    require('which Sheet' in upload(rows) and tab.locator('.pack-filter').input_value()=='0',
+            'CSV replaced a list before confirmation')
+    tab.locator('.pack-result button').click()
+    require(tab.locator('.pack-filter').input_value()=='1'
+            and tab.locator('.pack-tips dt').all_text_contents()==['Clothing','Test group']
+            and tab.locator('.pack-name:visible').all_text_contents()==['Tops · 4','Socks · 6','Size 6','Size 6']
+            and tab.locator('.pack-total').text_content()=='2 of 4 packed','Transient workbook update')
+    tab.locator('.pack-group:visible input').last.check()
+    sheet=records[slug]['packing']['sheet']
+    items=packing.project(packing.matrix(sheet,rows),slug)['groups'][-1]['items']
+    require(tab.evaluate("k=>localStorage.getItem('travel.pack.v1.'+k)",items[-1]['key'])=='01'
+            and tab.evaluate("k=>!localStorage.getItem('travel.pack.v1.'+k)",items[-2]['key']),
+            'Workbook item identity mismatch')
+    for bad in [[['Open list','Other list'],*rows[1:]],rows[:2],rows+[['','', 'TRUE']],
+                [[origin+'other/packing','River packing list'],*rows[1:]],
+                rows+[['','<style>']],rows+[['','Badge','no']],rows+[['','', '', '', '', 'Orphan']]]:
+        require('unchanged' in upload(bad) and tab.locator('.pack-total').text_content()=='3 of 4 packed',
+                'Unrelated, malformed or empty export accepted')
+    tab.locator('.pack-import>button').click()
+    tab.locator('.pack-sync').click()
+    tab.locator('.pack-result button').click()
+    tab.wait_for_function("()=>!document.querySelector('.pack-sync').hasAttribute('aria-busy')")
+    require('may be older' in tab.locator('.pack-result').text_content() and
+            tab.locator('.pack-filter').input_value()=='1','Unconfirmed older copy')
+    tab.locator('.pack-result button').click()
+    require(tab.locator('.pack-filter').input_value()=='0' and tab.locator('.pack-group input').first.is_checked(),
+            'Restore from protected list')
+    first=packing.project(records[slug]['packing'],slug)['groups'][0]['items'][0]
+    key='travel.pack.v1.'+first['key']
+    tab.evaluate("k=>localStorage.setItem(k,'10')",key)
+    conformance._load(tab,origin+slug+'/packing',secret,'.pack-pane')
+    require(tab.evaluate('k=>localStorage.getItem(k)',key)=='10','Older tab erased newer progress')
+    tab.evaluate('localStorage.clear()')
+
+
 def run(site):
     result=dict(refused_inputs=admission(),rejected_artifacts=2)
     records,policy=fixture()
@@ -350,6 +406,8 @@ def run(site):
             tab=context.new_page()
             check_advice(tab)
             result.update(compare(tab,origin,secret,records,policy))
+            check_refresh(tab,origin,secret,records)
+            result["refresh_failures_rejected"]=7
         finally:
             browser.close()
     return result

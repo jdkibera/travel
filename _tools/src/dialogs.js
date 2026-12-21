@@ -34,7 +34,7 @@ function atlas(points) {
   return svg;
 }
 
-function dialogs(data, onPackingClose) {
+function dialogs(data, onPackingClose, latestPacking) {
   const title=attr(el('h2'),{id:'dialog-heading'});
   const close=button('text-link','Close',()=>host.close());
   const search=attr(el('input'),{type:'search',placeholder:'Find a place','aria-label':'Find a place'});
@@ -49,7 +49,7 @@ function dialogs(data, onPackingClose) {
   const stay=el('section','stay-pane',
     section('Stays',collection('div','facts',data.lodging,article)),
     section('Meals',collection('div','facts',data.meals,article)));
-  const {pane:pack,resetAdvice}=packingList(data,()=>host.close());
+  const {pane:pack,resetPacking}=packingList(data,()=>host.close(),latestPacking);
   const host=attr(el('dialog','',el('div','dialog-head',title,close),map,stay,pack),
     {'aria-labelledby':title.id});
   let subset=[], opener;
@@ -82,7 +82,7 @@ function dialogs(data, onPackingClose) {
   host.addEventListener('close',()=>{
     if (host.open) return;
     if (host.dataset.pane==='packing') {
-      resetAdvice();
+      resetPacking();
       onPackingClose();
     }
     else if (location.hash==='#'+host.dataset.pane) {

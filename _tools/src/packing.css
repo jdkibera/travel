@@ -70,6 +70,29 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   .pack-links { gap:0 11px }
   .pack-note { line-height:1.3 }
 }
+/* Refresh is separate from the forecast control. This strip never prints. */
+.pack-sync { width:36px; min-height:36px; margin-inline-end:-7px; border-radius:50% }
+.pack-sync .glyph { width:18px; height:18px; stroke-width:1.8 }
+.pack-sync:hover,.pack-sync[aria-expanded=true] { background:var(--wash) }
+.pack-import { display:grid; grid-template-columns:1fr auto; align-items:center;
+  gap:2px 15px; margin-bottom:12px; background:var(--wash); border-top:2px solid var(--sea);
+  font-size:13px; padding:10px 16px; line-height:1.55 }
+.pack-result { font-weight:600; color:var(--ink) }
+.pack-import>button { grid-column:2; grid-row:1/3 }
+.pack-import :is(div,span) button { min-height:24px }
+@keyframes pack-spin { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:no-preference) {
+  .pack-sync[aria-busy=true] .glyph { animation:pack-spin .9s linear infinite }
+}
+@media screen and (max-width:1010px) {
+  .pack-sync { margin-right:0 }
+}
+@media screen and (max-width:690px) {
+  .pack-links { width:100%; justify-content:space-between; gap:0 8px }
+  .pack-import { padding:7px 10px; gap:0 8px }
+  .pack-import>button { grid-row:1 }
+  .pack-instructions { grid-column:1/-1 }
+}
 /* Packing advice occupies normal flow. Collapsed links leave the tab order. */
 .pack-toggle,.pack-refresh,.pack-collapse { display:inline-flex; gap:8px; align-items:center; white-space:nowrap; min-height:34px }
 .pack-toggle::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg) }
@@ -129,7 +152,7 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   body:has(dialog.pack-open[open]) > :not(dialog) { display:none!important }
   dialog.pack-open[open] { display:block!important; position:static; width:100%; height:auto; max-height:none; overflow:visible; margin:0; padding:0; border:none; color:black; background:white }
   dialog.pack-open::backdrop { display:none; background:transparent }
-  .pack-actions,.pack-pane input,.pack-pane button { display:none!important }
+  .pack-actions,.pack-import,.pack-pane input,.pack-pane button { display:none!important }
   .pack-pane { --control:7mm; font:8.7pt/1.12 Arial,sans-serif }
   .pack-head { position:static; padding:2mm 0 2.5mm; border-color:var(--ink); margin-bottom:2.7mm }
   .pack-title h3 { font-size:19pt }

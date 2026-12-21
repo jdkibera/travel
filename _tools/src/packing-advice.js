@@ -216,7 +216,7 @@ function packingDrawer(data) {
   const forecast=el('div','pack-forecast',refresh,status);
   const notes=policies.map(rule=>el('p','pack-policy',
     el('strong','',rule.kind==='required'?'Required':'Check your booking'),
-    ' · '+packingDates(rule.dates)+' · '+rule.fact+' ',link(rule.source.text+' ↗',rule.source.url)));
+    ' · '+packingDates(rule.dates)+' · '+rule.fact+' ',outbound(rule.source.text,rule.source.url)));
   const collapse=button('text-link pack-collapse','Hide suggestions ↑',()=>{
     setOpen(false);
     toggle.focus({preventScroll:true});
@@ -236,7 +236,7 @@ function packingDrawer(data) {
       const detail=w.live?'Peak precipitation chance '+w.wet+'% · Wind up to '+w.wind+' mph':
         w.wet+'% wet days';
       return el('div','pack-place',
-        attr(link(place.name+' ↗',place.source.url),{title:place.source.text+' local forecast',
+        attr(outbound(place.name,place.source.url),{title:place.source.text+' local forecast',
           'aria-label':place.name+' weather from '+place.source.text}),
         el('span','pack-period',packingDates(w.dates)),
         el('span','pack-weather-kind',w.live?'Forecast':'Typical'),
@@ -245,8 +245,8 @@ function packingDrawer(data) {
     if(lines.length) {
       const source=el('p','pack-source');
       if(rows.some(w=>!w.live)) source.append('Average lows and highs · Wet days have ≥1 mm of precipitation · ',
-        link('Open-Meteo ERA5, 1991–2020 ↗',historyURL));
-      if(rows.some(w=>w.live)) source.append(source.childNodes.length?' · ':'',link('Open-Meteo forecast ↗',weatherURL));
+        outbound('Open-Meteo ERA5, 1991–2020',historyURL));
+      if(rows.some(w=>w.live)) source.append(source.childNodes.length?' · ':'',outbound('Open-Meteo forecast',weatherURL));
       weather.replaceChildren(...lines,source);
     } else {
       const note=comparison?comparison.period+' · The destination comparison suggests '+
@@ -254,7 +254,7 @@ function packingDrawer(data) {
         'Choose a destination for a local forecast.':
         data.days.length?'No local weather reference yet. Check conditions before departure.':
         'Choose dates and a destination for a local forecast. These are general suggestions.';
-      weather.replaceChildren(el('p','',note+' ',link('World weather ↗','https://worldweather.wmo.int/en/home.html')));
+      weather.replaceChildren(el('p','',note+' ',outbound('World weather','https://worldweather.wmo.int/en/home.html')));
     }
     const gaps=packingGaps(data.days,stops);
     if(gaps.length) weather.append(el('p','pack-source','No weather estimate for '+gaps.join(' / ')+'.'));
@@ -309,5 +309,5 @@ function packingDrawer(data) {
   }
   panel.inert=true;
   panel.setAttribute('aria-hidden','true');
-  return {panel,toggle,reset:()=>setOpen(false)};
+  return {panel,toggle,reset:()=>setOpen(false),update:()=>{if(!panel.inert) render()}};
 }

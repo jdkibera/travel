@@ -15,7 +15,7 @@ from schema import require, encoded
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS/'src'
-SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'packing-advice', 'packing', 'guide', 'unlock')
+SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'packing-advice', 'packing-sync', 'packing', 'guide', 'unlock')
 STYLES = ('fonts', 'guide', 'geography', 'packing', 'lock')
 MARKER = '<script id="sealed" type="application/json">'
 MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
@@ -24,13 +24,14 @@ MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 # Pinned, inert assets for browsers still holding the previous HTML. Rotate
 # at each bundle release. Only bundles() can supply assets to a new gate.
 CACHED_ASSETS = {
-    "assets/guide-6ed7dfbc9de33541fd12.css": "6ed7dfbc9de33541fd12b698bf2ba02addbd8c3cfb1a0f01a5ce3bee37d83cde",
-    "assets/guide-a5cf3b713476554f13d4.js": "a5cf3b713476554f13d40a1103f41cee863d5085c5bd47bd821d0731f1453a8f"
+    "assets/guide-f3f8487f4502c40464c7.css": "f3f8487f4502c40464c7f88aa4e4c30352622e557a202da38752e5cb056c821b",
+    "assets/guide-9f729cdaca22dc93d0a9.js": "9f729cdaca22dc93d0a9ac1a31a9eda5ccafb3934e704d2efdc168ede31d9023"
 }
 
 
 def bundles():
-    js = []
+    reserved = [x.casefold() for x in packing.template()['reservedHeaders']]
+    js = ['const packingReserved = '+json.dumps(reserved)+';']
     for name in SCRIPT:
         code = (SRC/(name+'.js')).read_text()
         if name == 'geography':

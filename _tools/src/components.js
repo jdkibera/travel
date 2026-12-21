@@ -123,7 +123,7 @@ function dayHeader(day, open, send, select, actions) {
 
 function dayActions(day, pins, openMap) {
   const map=show(button('text-link','Map this day',openMap),pins.length);
-  const sheet=attr(link('Sheet row ↗',day.sheet),{'data-row':''});
+  const sheet=attr(outbound('Sheet row',day.sheet),{'data-row':''});
   return show(el('div','day-actions',sheet,map,sources(day.resources)),
     pins.length || day.sheet || day.resources.length);
 }

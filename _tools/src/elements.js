@@ -55,6 +55,12 @@ function link(label, url, cls = '') {
   return show(node, Boolean(url));
 }
 
+// Only outbound controls get this mark. Downloads and navigation keep their own symbols.
+function outbound(label, url) {
+  const mark=attr(el('span','offsite'),{'aria-hidden':'true'});
+  return link([label,mark],url);
+}
+
 function rich(parts) {
   return parts.map(p => typeof p === 'string' ? p : link(p.text, p.url));
 }
@@ -82,6 +88,7 @@ function picture(url, alt, cls, eager = false) {
 
 function icon(kind) {
   const paths = {
+    refresh:'M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4.1 7M3 14a9.2 9.2 0 0 0 16.9 3',
     copy:'M8 8h12v13H8z M5 16H3V3h12v2',
     share:'M12 16V2m-5 5 5-5 5 5M7 11H4v10h16V11h-3',
     pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
