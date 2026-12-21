@@ -56,7 +56,7 @@ function packingList(data,dismiss,latestPacking) {
       content,show(el('p','pack-empty','No items yet'),!checks.length));
     return {box,count,checks};
   }
-  function replace(next,local) {
+  function replace(next,source) {
     const current=data.packing;
     const selected=current.groups[filter.value]?.name;
     const {title,groups:people}=next;
@@ -69,9 +69,9 @@ function packingList(data,dismiss,latestPacking) {
     groups=boxes;
     savedItems=items;
     data.packing=next;
-    if(!local) Object.assign(pack,next);
+    if(!source) Object.assign(pack,next);
     heading.querySelector('h3').textContent=title;
-    if(storage) note.textContent=(local?'CSV in this tab. ':'')+checksNote;
+    if(storage) note.textContent=(source?source+' in this tab. ':'')+checksNote;
     advice.update();
     update();
   }
@@ -121,7 +121,7 @@ function packingList(data,dismiss,latestPacking) {
   const sync=packingSync(pack,latestPacking,replace);
   const actions=el('div','pack-actions',filter,progress,note,sync.trigger,
     el('div','pack-links',advice.toggle,outbound('Workbook',pack.sheet),link('Excel ↓',excel)));
-  replace(pack,false);
+  replace(pack,'');
   const pane=el('section','pack-pane',heading,actions,sync.panel,advice.panel,grid,
     button('pack-close text-link','Close packing list ↑',dismiss));
   return {pane,resetPacking:()=>{sync.reset();advice.reset()}};

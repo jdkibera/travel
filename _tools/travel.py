@@ -15,7 +15,7 @@ from schema import require, encoded
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS/'src'
-SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'packing-advice', 'packing-sync', 'packing', 'guide', 'unlock')
+SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'packing-advice', 'packing-google', 'packing-sync', 'packing', 'guide', 'unlock')
 STYLES = ('fonts', 'guide', 'geography', 'packing', 'lock')
 MARKER = '<script id="sealed" type="application/json">'
 MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
@@ -24,8 +24,8 @@ MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 # Pinned, inert assets for browsers still holding the previous HTML. Rotate
 # at each bundle release. Only bundles() can supply assets to a new gate.
 CACHED_ASSETS = {
-    "assets/guide-f3f8487f4502c40464c7.css": "f3f8487f4502c40464c7f88aa4e4c30352622e557a202da38752e5cb056c821b",
-    "assets/guide-9f729cdaca22dc93d0a9.js": "9f729cdaca22dc93d0a9ac1a31a9eda5ccafb3934e704d2efdc168ede31d9023"
+    "assets/guide-5815ef4303d596d9adce.css": "5815ef4303d596d9adce2e0f2e30cf9a4d71a1d4bc3193be9f18db922300af44",
+    "assets/guide-446d7ee46423ad6b8d9d.js": "446d7ee46423ad6b8d9dc81f7837619d4db5edc71b0a236d47f1e5e21c050803"
 }
 
 

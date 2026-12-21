@@ -122,23 +122,46 @@ async function sheetGroups(pack,rows) {
   return groups;
 }
 
-// The site cannot borrow a signed-in Google session. Recheck the protected
-// release on demand and let the user load a private export before publication.
+// Three sources share one cancelable operation. Only an authenticated, tab-
+// specific Google read may apply immediately. CSV and rollback require a click.
 function packingSync(pack,latest,replace) {
   const label='Refresh packing list';
   const trigger=attr(button('icon-button pack-sync',icon('refresh'),open),
     {title:label,'aria-label':label,'aria-expanded':'false','aria-controls':'packing-sync'});
   const status=attr(el('span','pack-result'),{role:'status','aria-live':'polite'});
+  const google=packingGoogle(pack,()=>{
+    stop();
+    controls();
+    if(!panel.hidden) status.textContent=google.enabled?
+      'Google refresh enabled in another tab. Refresh to read this Sheet.':
+      'Google refresh stopped in another tab. List unchanged.';
+  });
   const [book,tab]=pack.sheet.split('/edit#');
   const download=link('Download current CSV ↓',book+'/export?format=csv&'+tab);
   const picker=attr(el('input'),{type:'file',accept:'.csv,text/csv','aria-label':'Current workbook CSV',hidden:''});
   const choose=button('text-link','Choose CSV',()=>picker.click());
   const close=button('text-link','Done',()=>reset(true));
+  const connect=button('text-link pack-connect','Connect Google Sheets',()=>direct(true));
+  const disconnect=button('text-link pack-forget','Stop using Google',()=>{
+    stop();
+    google.forget();
+    controls();
+    trigger.focus({preventScroll:true});
+    status.textContent='Refresh will check the published list. Your Google account permissions are unchanged.';
+  });
+  const notice=el('span','','Google asks to read all your spreadsheets. This guide reads only this trip’s packing tab.');
+  const published=button('text-link pack-published','Check published list',check);
   const panel=show(attr(el('section','pack-import',status,
-    el('div','pack-instructions','Need edits from Google Sheets? ',download,', then ',
-      choose,' or drop it here. This file stays on your device.'),close,picker),
+    el('div','pack-google',connect,notice,disconnect,published),
+    el('div','pack-instructions',download,' · ',choose,' or drop it here. This file stays on your device.'),close,picker),
     {id:'packing-sync','aria-label':label}),false);
-  let active, imported=false;
+  let active, imported='';
+  function controls() {
+    connect.textContent=google.enabled?'Choose Google account':'Connect Google Sheets';
+    show(notice,!google.enabled);
+    show(disconnect,google.enabled);
+    show(published,google.enabled);
+  }
   function stop() {
     active?.abort();
     active=null;
@@ -151,17 +174,33 @@ function packingSync(pack,latest,replace) {
     trigger.setAttribute('aria-expanded','false');
     if(focus) trigger.focus({preventScroll:true});
   }
-  async function run(local,read) {
+  async function run(source,read) {
     stop();
     const job=active=new AbortController();
-    const timer=setTimeout(()=>job.abort(),12000);
+    const local=source==='CSV', live=source==='Google Sheets';
+    const expire=()=>job.abort();
+    let timer=setTimeout(expire,live?120000:12000);
     trigger.setAttribute('aria-busy','true');
     if(status.contains(document.activeElement)) trigger.focus({preventScroll:true});
-    status.textContent=local?'Reading CSV…':'Checking the published list…';
+    status.textContent=live?'Connecting to Google…':local?'Reading CSV…':'Checking the published list…';
     try {
-      const result=await read(job.signal);
+      const result=await read(job.signal,()=>{
+        job.signal.throwIfAborted();
+        clearTimeout(timer);
+        timer=setTimeout(expire,12000);
+        status.textContent='Reading this trip’s packing tab…';
+      });
       if(job!==active) return;
       job.signal.throwIfAborted();
+      const count=result.groups.reduce((n,g)=>n+g.items.length,0);
+      if(live) {
+        replace(result,source);
+        imported=source;
+        controls();
+        const time=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+        status.textContent='Updated from Google Sheets at '+time+' · '+count+' items in this tab.';
+        return;
+      }
       // A valid encrypted response proves identity, not chronological order.
       // A CSV carries the visible title but no verifiable workbook ID.
       if(!local && !imported && result.title===pack.title &&
@@ -169,19 +208,24 @@ function packingSync(pack,latest,replace) {
         status.textContent='No changes to the published list.';
         return;
       }
-      const count=result.groups.reduce((n,g)=>n+g.items.length,0);
       status.textContent=local?
         'The title matches, but the CSV can’t confirm which Sheet it came from. ':
         'Published copy differs. It may be older. ';
       const apply=button('text-link',(local?'Use CSV':'Use published copy')+' ('+count+' items)',()=>{
         trigger.focus({preventScroll:true});
-        replace(result,local);
-        imported=local;
+        replace(result,source);
+        imported=source;
+        controls();
         status.textContent=local?'CSV loaded for this tab.':'Published copy loaded.';
       });
       status.append(apply);
-    } catch {
-      if(job===active) status.textContent=local?
+    } catch(error) {
+      if(job!==active) return;
+      if(live) {
+        const why=job.signal.aborted?'Google timed out.':error instanceof PackingAccessError?
+          error.message:'Couldn’t reach Google Sheets. Try connecting again.';
+        status.textContent=why+' List unchanged.';
+      } else status.textContent=local?
         'List unchanged. Choose the complete CSV for this trip and check its title and columns.':
         'Couldn’t reach the published list. Your list is unchanged.';
     } finally {
@@ -190,16 +234,23 @@ function packingSync(pack,latest,replace) {
     }
   }
   function open() {
-    if(!panel.hidden) return reset(true);
+    google.reconcile();
+    if(google.enabled && active) return;
+    if(!panel.hidden && !google.enabled) return reset(true);
     trigger.setAttribute('aria-expanded','true');
     show(panel,true);
-    if(imported) {
-      status.textContent='Showing a CSV in this tab. Choose a newer file or ';
+    controls();
+    if(google.enabled) direct(false);
+    else if(imported) {
+      status.textContent='Showing '+imported+' in this tab. ';
       status.append(button('text-link','Return to published list',check));
     } else check();
   }
+  function direct(select) {
+    run('Google Sheets',(signal,reading)=>google.read(signal,select,reading));
+  }
   function check() {
-    run(false,async signal=>{
+    run('',async signal=>{
       const next=await latest(signal);
       if(next?.sheet!==pack.sheet || next.href!==pack.href || !next.groups?.length ||
          !next.groups.every(g=>g.items.every(i=>i.heading&&i.key))) throw Error();
@@ -207,7 +258,7 @@ function packingSync(pack,latest,replace) {
     });
   }
   function load(files) {
-    run(true,async ()=>{
+    run('CSV',async ()=>{
       const [file]=files;
       if(files.length!==1 || file.size>1024*1024 || !/\.csv$/i.test(file.name)) throw Error();
       const csv=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
@@ -220,5 +271,6 @@ function packingSync(pack,latest,replace) {
   });
   panel.addEventListener('dragover',e=>e.preventDefault());
   panel.addEventListener('drop',e=>{e.preventDefault();load([...e.dataTransfer.files])});
+  window.addEventListener('pagehide',()=>reset());
   return {trigger,panel,reset};
 }

@@ -378,6 +378,135 @@ def check_refresh(tab,origin,secret,records):
     tab.evaluate('localStorage.clear()')
 
 
+
+def check_google(tab,origin,secret):
+    """Exercise the real controller without any external access or Google account."""
+    slug='standard-alpha'
+    sdk='https://accounts.google.com/gsi/client'
+    api='https://sheets.googleapis.com/v4/spreadsheets/'+slug+'/values:batchGetByDataFilter'
+    scope='https://www.googleapis.com/auth/spreadsheets.readonly'
+    scope_test="""window.google={accounts:{oauth2:{initTokenClient(options){
+      (window.calls??=[]).push([options.scope,options.include_granted_scopes,options.prompt]);
+      return {requestAccessToken(){
+        const ok=()=>options.callback({access_token:'fixture-only-token',token_type:'Bearer',
+          scope:window.mode==='ungranted'?'':options.scope,expires_in:3600});
+        if(window.mode==='close') options.error_callback({type:'popup_closed'});
+        else if(window.mode==='wait') window.late=ok;
+        else ok();
+      }};
+    }}}}"""
+    rows=[['Open list ↗','Revised list'],['Category','Added','✓','Traveler','✓'],
+          ['Clothing','Hat',True,'4 tops',False],['','','','Socks: 7',True]]
+    grid=dict(gridRange=dict(sheetId=0))
+    matched=dict(dataFilters=[grid],valueRange=dict(majorDimension='ROWS',values=rows))
+    body=dict(spreadsheetId=slug,valueRanges=[matched])
+    seen=[]
+    response=body
+    code=200
+    def script(route):
+        seen.append('sdk')
+        route.fulfill(content_type='application/javascript',body=scope_test)
+    def answer(route):
+        req=route.request
+        headers={'Access-Control-Allow-Origin':origin.split('/travel/')[0],
+                 'Access-Control-Allow-Headers':'authorization,content-type',
+                 'Access-Control-Allow-Methods':'POST'}
+        if req.method=='OPTIONS':
+            return route.fulfill(status=204,headers=headers)
+        seen.append('read' if (req.method=='POST' and req.url==api and
+            req.headers.get('authorization')=='Bearer fixture-only-token' and
+            not req.headers.get('referer') and not req.headers.get('cookie') and
+            req.post_data_json==dict(dataFilters=[grid],majorDimension='ROWS',
+                                    valueRenderOption='UNFORMATTED_VALUE')) else 'invalid')
+        route.fulfill(json=response,status=code,headers=headers)
+    tab.route(sdk,script)
+    tab.route('https://sheets.googleapis.com/**',answer)
+    def click(control='.pack-sync'):
+        tab.locator(control).click()
+        tab.wait_for_function("()=>!document.querySelector('.pack-sync').hasAttribute('aria-busy')")
+        return tab.locator('.pack-result').text_content()
+    connect='.pack-connect'
+    conformance._load(tab,origin+slug+'/packing',secret,'.pack-pane')
+    tab.locator('.pack-filter').select_option('0')
+    tab.locator('.pack-group input').first.check()
+    tab.locator('.pack-toggle').click()
+    click()
+    require(not seen and tab.locator(connect).is_visible(),'Google loaded without a request')
+    for mode in ('close','ungranted'):
+        tab.evaluate('v=>window.mode=v',mode)
+        require('unchanged' in click(connect) and seen==['sdk'],'Read after canceled Google request')
+    tab.evaluate("window.mode='ok'")
+    require('Updated from Google' in click(connect) and seen==['sdk','read']
+            and tab.evaluate('window.calls')==[[scope,False,'select_account']]*3
+            and tab.locator('.pack-filter').input_value()=='1'
+            and tab.locator('.pack-name:visible').all_text_contents()==['Tops · 4','Socks · 7']
+            and tab.locator('.pack-total').text_content()=='2 of 2 packed'
+            and tab.locator('.pack-advice').is_visible(),'Direct packing refresh or local override')
+    rows.append(['Gear','','','Flask',False])
+    require('Updated from Google' in click() and tab.evaluate('window.calls.length')==3 and
+            tab.locator('.pack-total').text_content()=='2 of 3 packed','One-click live re-read')
+    before=tab.locator('.pack-grid').inner_text()
+    for response in [dict(body,spreadsheetId='other'),dict(body,valueRanges=[]),
+                     dict(body,valueRanges=[dict(matched,dataFilters=[dict(gridRange=dict(sheetId=9))])]),
+                     dict(body,valueRanges=[dict(matched,valueRange=dict(majorDimension='ROWS',
+                          values=rows+[['','','','<style>']]))])]:
+        require('unchanged' in click() and tab.locator('.pack-grid').inner_text()==before,
+                'Accepted wrong or malformed response')
+    response=body
+    for code in (401,403,429):
+        require('unchanged' in click() and tab.locator('.pack-grid').inner_text()==before,
+                'Access failure changed list')
+    code=200
+    tab.evaluate("window.mode='wait'")
+    tab.locator(connect).click()
+    tab.wait_for_function('()=>!!window.late')
+    tab.locator('.pack-import>button').click()
+    n=len(seen)
+    tab.evaluate('window.late()')
+    require(len(seen)==n and 'invalid' not in seen and
+            tab.locator('.pack-grid').inner_text()==before and
+            tab.evaluate("""()=>!JSON.stringify([localStorage,sessionStorage,location.href])
+                        .includes('fixture-only-token')"""),'Late or persisted credential')
+    conformance._load(tab,origin+slug+'/packing',secret,'.pack-pane')
+    require(len(seen)==n and 'Updated from Google' in click() and
+            seen[n:]==['sdk','read'] and tab.evaluate('window.calls')==[[scope,False,'']],
+            'Remember the choice, never the token')
+    # Stop in a second guide with a Google read still in flight here.
+    pending=[]
+    tab.route('https://sheets.googleapis.com/**',lambda route:pending.append(route))
+    tab.locator('.pack-sync').click()
+    for _ in range(50):
+        if pending:
+            break
+        tab.wait_for_timeout(20)
+    require(bool(pending),'Pending Google refresh')
+    other=tab.context.new_page()
+    try:
+        conformance._load(other,origin+'standard-beta/packing',secret,'.pack-pane')
+        other.route(sdk,lambda route:route.abort())
+        other.locator('.pack-sync').click()
+        other.locator('.pack-forget').click()
+        tab.wait_for_function("()=>document.querySelector('.pack-result').textContent.includes('stopped')")
+        require(tab.locator('.pack-forget').is_hidden() and
+                tab.evaluate("!localStorage.getItem('travel.packing.useGoogle')") and
+                not tab.locator('.pack-sync').get_attribute('aria-busy'),'Cross-tab disconnect')
+        try:
+            pending[0].fulfill(json=body,headers={'Access-Control-Allow-Origin':origin.split('/travel/')[0]})
+        except Exception as error:
+            require('abort' in str(error).lower() or 'closed' in str(error).lower(),
+                    'Unexpected pending Google response')
+    finally:
+        other.close()
+    tab.locator('.pack-import>button').click()
+    n=len(seen)
+    require('Return to published list' in click() and len(seen)==n and len(pending)==1 and
+            tab.evaluate("!localStorage.getItem('travel.packing.useGoogle')"),'Stop using Google')
+    tab.unroute(sdk,script)
+    tab.unroute('https://sheets.googleapis.com/**')
+    tab.evaluate('localStorage.clear()')
+
+
+
 def run(site):
     result=dict(refused_inputs=admission(),rejected_artifacts=2)
     records,policy=fixture()
@@ -408,6 +537,8 @@ def run(site):
             result.update(compare(tab,origin,secret,records,policy))
             check_refresh(tab,origin,secret,records)
             result["refresh_failures_rejected"]=7
+            check_google(tab,origin,secret)
+            result["google_refresh"]=True
         finally:
             browser.close()
     return result
