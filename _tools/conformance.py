@@ -117,9 +117,11 @@ def agenda_spec(spec,trip):
                 add('Google Maps','https://www.google.com/maps/search/?api=1&query='+quote(where,safe="~()*!.'-"))
         add(e['source'],e['sourceUrl'])
         places.append(dict(id=e['id'],name=e['name'],category=e['kind'],kind=e['kind'],region=e['region'],
-                           date=e['date'],dates=span(e),status=e['status'],type=e['type'],lat=e['lat'],lon=e['lon'],
+                           town=e['town'],country=e['country'],date=e['date'],dates=span(e),status=e['status'],type=e['type'],lat=e['lat'],lon=e['lon'],
                            links=list(urls.values())))
-    spec.update(agenda=True,places=places,pins=list(range(len(places))),
+    origin=next((p['town'] for p in places if p['kind']=='Air'),None)
+    destinations=list(dict.fromkeys(n for d in trip['days'] for n in d['locations'] if n!=origin))
+    spec.update(agenda=True,places=places,pins=list(range(len(places))),destinations=destinations,
                 stays=[p['name'] for p in places if p['type']=='Lodging' or
                        (p['type']=='Activity' and p['kind'].lower() in ('eat','meal'))])
     travel=[]
@@ -295,6 +297,14 @@ _PROBE = r"""spec => {
           displayed.every(e=>data.agenda[e.dataset.event]===one('.event-status',e).dataset.status &&
             text(one('.event-status',e))===data.agenda[e.dataset.event] && data.agenda[e.dataset.event]!=='Maybe'),
           'committed events and badges');
+        for(const badge of all('.event-status',node)) {
+          const style=getComputedStyle(badge);
+          check(style.textTransform==='uppercase' && +style.fontWeight<=400,'lightweight event status');
+        }
+      }
+      for(const title of all('.event-detail strong',panel)) {
+        const weight=+getComputedStyle(title).fontWeight;
+        check(weight>400 && weight<600,'event title weight');
       }
     } else check(same(all('dd',quick).map(text),data.shortcuts.map(norm)),'shortlist content or order');
     for (const term of terms) { present(term,true,'quick label'); style('quick',term) }
@@ -554,7 +564,7 @@ _PROBE = r"""spec => {
       mapResults(pane,places);
     }
   }
-  function eventResults(pane,expected,isMap) {
+  function eventResults(pane,expected) {
     const items=all('.event-entry',pane);
     check(items.length===expected.length && items.every(shown) &&
       Number(text(one('.result-count',pane)).match(/^\d+/)?.[0])===expected.length,'event inventory');
@@ -569,7 +579,9 @@ _PROBE = r"""spec => {
       const p=expected[i],badge=one('.event-status',item),dates=one('.event-dates',item);
       check(item.dataset.event===String(p.id) && text(one('h4',item))===norm(p.name) &&
         text(one('.event-number',item))===String(i+1),'event name and position');
-      check(shown(badge) && badge.dataset.status===p.status && text(badge)===p.status,'event badge');
+      check(shown(badge) && badge.dataset.status===p.status && text(badge)===p.status &&
+        getComputedStyle(badge).textTransform==='uppercase' && +getComputedStyle(badge).fontWeight<=400,
+        'event badge');
       check(shown(dates) && text(dates) && (!p.dates || same(all('a[href]',dates).map(a=>a.getAttribute('href')),
         p.dates.filter(d=>spec.rows.some(r=>r.date===d)).map(d=>'#day-'+d))),'event dates');
       const links=all('.references a[href]',item);
@@ -577,7 +589,6 @@ _PROBE = r"""spec => {
         a.getAttribute('href')===(p.links[j].url||p.links[j]) &&
         (!p.links[j].text || text(a)===norm(p.links[j].text))),'event links');
     });
-    if(!isMap) return;
     const diagram=one('.diagram',pane);
     const indices=expected.flatMap((p,i)=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)?[i+1]:[]);
     present(diagram,indices.length,'event diagram');
@@ -596,27 +607,51 @@ _PROBE = r"""spec => {
         pin.classList.contains('cluster') && text(one('b',pin))==='×'+ids.length),'map pin or cluster');
     }
   }
-  async function eventFilters(pane,places,whole,isMap,limited) {
-    const verify=list=>eventResults(pane,list,isMap);
+  async function eventFilters(pane,places,whole,limited) {
+    const verify=list=>eventResults(pane,list);
+    const tabs=all('[role=tab]',pane), last=tabs.at(-1);
+    const choices=one('.event-categories',pane);
+    const status=one('select',pane);
+    check(!all('input[type=search]',pane).length && status.getAttribute('aria-label')==='Status' &&
+      status.value==='' && same([...status.options].map(o=>o.value),['','Booked','Planned','Maybe']),
+      'status is the only dropdown');
+    check(order([one('[role=tablist]',pane),choices,one('.diagram',pane),status,one('.event-groups',pane)]) &&
+      shown(status) && shown(choices),'directory navigation order');
+    check(last && text(last)==='All regions' && tabs.every(shown) &&
+      one('[role=tab][aria-selected=true]',pane)===(limited?last:tabs[0]),'default region');
+    if(!limited) {
+      const matches=(p,n)=>[p.country,p.region,p.town].includes(n);
+      const dest=spec.destinations.find(n=>places.some(p=>matches(p,n)));
+      const first=text(tabs[0]);
+      const initial=all('.event-entry',pane).map(e=>e.dataset.event);
+      if(dest) {
+        const stop=places.filter(p=>matches(p,dest));
+        check(tabs.length>1 && (first===norm(dest) || stop.every(p=>first===norm(p.country))) &&
+          stop.every(p=>initial.includes(p.id)),'first itinerary destination');
+      }
+      if(tabs.length>1) {
+        check(initial.length && places.filter(p=>matches(p,first)).every(p=>initial.includes(p.id)),
+          'destination coverage');
+        verify(places.filter(p=>initial.includes(p.id)));
+        last.click(); await tick();
+      }
+    }
     verify(places);
-    const search=one('input[type=search]',pane);
-    present(search,true,'event search');
-    const change=async (node,value,expected)=>{
-      node.value=value;
-      node.dispatchEvent(new Event(node===search?'input':'change',{bubbles:true}));
+    const buttons=all('button',choices);
+    const kinds=[...new Set(places.map(p=>p.category).filter(Boolean))].sort();
+    check(same(buttons.map(text),['All',...kinds.map(norm)]) && buttons.every(shown) &&
+      one('[aria-pressed=true]',choices)===buttons[0],'category links');
+    if(kinds.length) {
+      buttons[1].click(); await tick();
+      check(one('[aria-pressed=true]',choices)===buttons[1],'active category');
+      verify(places.filter(p=>p.category===kinds[0]));
+      buttons[0].click(); await tick();
+    }
+    for(const value of ['Maybe','']) {
+      status.value=value;
+      status.dispatchEvent(new Event('change',{bubbles:true}));
       await tick();
-      verify(expected);
-    };
-    await change(search,'zzzzzzzzzzzzzzzzzzzzzzzz',[]);
-    await change(search,'',places);
-    for(const field of ['Region','Category','Status']) {
-      const node=one('select[aria-label="'+field+'"]',pane),key=field.toLowerCase();
-      const values=[...new Set(places.map(p=>p[key]).filter(Boolean))];
-      present(node,values.length>1,'event selector');
-      if(values.length<2) continue;
-      check(same([...node.options].map(o=>o.value),['',...values]),'event choices');
-      await change(node,values[0],places.filter(p=>p[key]===values[0]));
-      await change(node,'',places);
+      verify(places.filter(p=>!value || p.status===value));
     }
     const scope=one('.event-scope',pane);
     present(scope,limited,'day scope');
@@ -624,7 +659,6 @@ _PROBE = r"""spec => {
       scope.click(); await tick(); verify(whole);
       scope.click(); await tick(); verify(places);
     }
-    if(!isMap) return;
     const pins=all('.atlas-pin',pane);
     for(const pin of pins.filter(p=>p.matches('.cluster'))) {
       pin.click();
@@ -660,7 +694,7 @@ _PROBE = r"""spec => {
         (p.type==='Activity' && ['meal','eat'].includes(p.kind.toLowerCase())));
       if(!isMap) check(same(whole.map(p=>p.name),spec.stays),'stays inventory');
       const places=limited?whole.filter(p=>items.includes(spec.places.indexOf(p))):whole;
-      await eventFilters(isMap?map:stay,places,whole,isMap,limited);
+      await eventFilters(isMap?map:stay,places,whole,limited);
       dialog.scrollTop=0;
       close.focus({preventScroll:true});
     } else if (isMap) await mapFilters(map,items);

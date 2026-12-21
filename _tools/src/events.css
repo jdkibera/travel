@@ -1,16 +1,16 @@
 .entry .event-status { display:inline-block; white-space:nowrap; border-radius:3px; text-transform:uppercase;
-  font:700 10px/1.5 system-ui,sans-serif; letter-spacing:.07em; padding:2px 6px }
+  font:400 11px/1.5 system-ui,sans-serif; letter-spacing:.07em; padding:2px 6px }
 .entry .event-status[data-status="Booked"] { background:#e0f1e9; color:#12573f }
 .entry .event-status[data-status="Planned"] { background:#e2edf8; color:#215388 }
 .quick-line dd { display:flex; flex-wrap:wrap; gap:5px 17px }
 .quick-line .event-brief { display:inline-flex; align-items:baseline; gap:8px; overflow-wrap:anywhere }
-.commitments dt { font:700 11px/1.6 system-ui,sans-serif; color:var(--muted); text-transform:uppercase; letter-spacing:.08em }
+.commitments dt { font:400 11px/1.6 system-ui,sans-serif; color:var(--muted); text-transform:uppercase; letter-spacing:.08em }
 .entry .event-detail { margin-block:10px; overflow-wrap:anywhere }
-.event-detail strong { display:block; font-size:18px; line-height:1.35 }
+.event-detail strong { display:block; font-size:18px; font-weight:525; line-height:1.35 }
 .event-detail p,.notes .event-detail p { font-size:15px; margin:.25em 0; padding:0; white-space:pre-line }
 .event-detail .references { gap:0 14px; font-size:14px }
 .event-detail .references a { min-height:32px }
-.event-when { display:flex; align-items:center; flex-wrap:wrap; gap:6px 11px; margin-bottom:5px; font-weight:600;
+.event-when { display:flex; align-items:center; flex-wrap:wrap; gap:6px 11px; margin-bottom:5px; font-weight:450;
   font-size:14px; color:var(--muted); font-variant-numeric:tabular-nums }
 .notes .event-detail+.event-detail,.night .event-detail+.event-detail { padding-top:14px; border-top:1px solid var(--edge) }
 .explore-label { font-weight:600; color:var(--muted) }
@@ -23,7 +23,7 @@
   .toolbar .refresh-events { margin-left:-10px }
   .quick-line .event-brief { gap:6px }
   .quick-line dd { gap:5px 12px }
-  .entry .event-status { font-size:9px; padding-inline:4px }
+  .entry .event-status { font-size:10px; padding-inline:4px }
   .explore-label { flex-basis:100%; margin-top:.3em }
 }
 @media print {

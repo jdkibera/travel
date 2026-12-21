@@ -281,6 +281,32 @@ def compare(page,origin,secret,records,registry):
     return dict(pixel_pairs=pairs,packing_pairs=packing_pairs,ui_mutations=len(changes),day_combinations=24)
 
 
+def check_regions(tab):
+    # The origin can be a named day location. It must never displace the
+    # first destination, even when the second destination appears first in rows.
+    tests="""() => {
+  const city={town:'Home',region:'Bay',country:'Origin',kind:'Air',type:'Transportation'};
+  const homeMeal={...city,kind:'Eat',type:'Activity'};
+  const a={town:'Town',region:'West',country:'Coast',kind:'Hotel',type:'Lodging'};
+  const b={...a,town:'Other',region:'East'};
+  const c={...a,town:'Village',region:'Hills',country:'Inland'};
+  const data={days:[{locations:['Home','Coast','Hills']}],places:[city,homeMeal,c,a,b],
+    charts:[{labels:[{text:'HME',kind:'place',at:[0,1]},{text:'Home',kind:'note',at:[0,2]}],
+             points:{airports:[[0,0]]}}]};
+  const names=list=>eventRegions(data,list).map(r=>[r.label,r.places.length]);
+  const whole=names(data.places),dining=names([homeMeal,c,a,b]);
+  data.days=[{locations:['Home','Town','Other']}];
+  return [whole,dining,names([city,a,b])];
+}"""
+    js=(travel.SRC/'dialogs.js').read_text()
+    actual=tab.evaluate(tests.replace('() => {','() => {\n'+js+'\n',1))
+    require(actual==[
+        [['Coast',2],['Hills',1],['HME',2],['All regions',5]],
+        [['Coast',2],['Hills',1],['HME',1],['All regions',4]],
+        [['Coast',2],['HME',1],['All regions',3]]],
+        'Destination order, origin or neighborhood grouping')
+
+
 def check_advice(tab):
     # Exercise the actual pure rules without making a third-party request.
     tests="""async () => {
@@ -573,6 +599,7 @@ def run(site):
             context.route('**/*',respond)
             context.add_init_script(script=conformance._STUBS)
             tab=context.new_page()
+            check_regions(tab)
             check_advice(tab)
             result.update(compare(tab,origin,secret,records,policy))
             check_refresh(tab,origin,secret,records)
