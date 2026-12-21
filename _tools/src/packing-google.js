@@ -43,8 +43,9 @@ async function packingAuthorization(signal,select) {
       client_id:packingGoogleClient, scope:packingScope, include_granted_scopes:false,
       prompt:select?'select_account':'',
       callback:reply=>{
-        if(reply?.error || !reply?.access_token || reply.token_type?.toLowerCase()!=='bearer' ||
-           !reply.scope?.split(/\s+/).includes(packingScope)) {
+        if(reply?.error || typeof reply?.access_token!=='string' || !reply.access_token ||
+           typeof reply.token_type!=='string' || reply.token_type.toLowerCase()!=='bearer' ||
+           typeof reply.scope!=='string' || !reply.scope.split(/\s+/).includes(packingScope)) {
           fail('Google Sheets access wasn’t granted.');
           return;
         }
@@ -58,21 +59,54 @@ async function packingAuthorization(signal,select) {
   });
 }
 
-function googleRows(body,id,sheetId) {
-  const match=body.valueRanges?.[0], range=match?.valueRange;
-  if(body.spreadsheetId!==id || body.valueRanges?.length!==1 || match?.dataFilters?.length!==1 ||
-     match.dataFilters[0]?.gridRange?.sheetId!==sheetId || range?.majorDimension!=='ROWS' ||
-     !Array.isArray(range.values) || range.values.length>2000) throw Error();
-  return range.values.map(row=>{
-    if(!Array.isArray(row) || row.length>121) throw Error();
-    return row.map((value,col)=>{
-      if(value==null) return '';
-      if(typeof value==='boolean') {
-        if(!['✓','☑','✅'].includes(range.values[1]?.[col]?.trim())) throw Error();
-        return value?'TRUE':'FALSE';
+function googleRecord(value,...fields) {
+  if(!value || typeof value!=='object' || Array.isArray(value) ||
+     Object.keys(value).some(key=>!fields.includes(key))) throw Error();
+  return value;
+}
+
+function googleTab(body,id,sheetId,title) {
+  googleRecord(body,'spreadsheetId','sheets');
+  const grid=title!==undefined;
+  if(body.spreadsheetId!==id || !Array.isArray(body.sheets) ||
+     (grid && body.sheets.length!==1)) throw Error();
+  const ids=new Set(), titles=new Set();
+  let match;
+  for(const sheet of body.sheets) {
+    googleRecord(sheet,'properties',...(grid?['data']:[]));
+    const p=googleRecord(sheet.properties,'sheetId','title');
+    if(!Number.isSafeInteger(p.sheetId) || p.sheetId<0 || ids.has(p.sheetId) ||
+       typeof p.title!=='string' || !p.title.trim() || titles.has(p.title)) throw Error();
+    ids.add(p.sheetId);
+    titles.add(p.title);
+    if(p.sheetId===sheetId) match=sheet;
+  }
+  if(!match || (grid && match.properties.title!==title)) throw Error();
+  return match;
+}
+
+function googleRows(sheet) {
+  if(!Array.isArray(sheet.data) || sheet.data.length!==1) throw Error();
+  const grid=googleRecord(sheet.data[0],'startRow','startColumn','rowData');
+  const {startRow=0,startColumn=0,rowData}=grid;
+  if(startRow!==0 || startColumn!==0 || !Array.isArray(rowData) ||
+     rowData.length<3 || rowData.length>2000) throw Error();
+  return rowData.map(row=>{
+    const {values=[]}=googleRecord(row,'values');
+    if(!Array.isArray(values) || values.length>121) throw Error();
+    return values.map((cell,col)=>{
+      googleRecord(cell,'effectiveValue');
+      if(!('effectiveValue' in cell)) return '';
+      const v=googleRecord(cell.effectiveValue,'stringValue','numberValue','boolValue');
+      if(Object.keys(v).length!==1) throw Error();
+      if(typeof v.boolValue==='boolean') {
+        const header=rowData[1]?.values?.[col]?.effectiveValue?.stringValue;
+        if(!['✓','☑','✅'].includes(header?.trim())) throw Error();
+        return v.boolValue?'TRUE':'FALSE';
       }
-      if((typeof value!=='string' && !Number.isFinite(value)) || String(value).length>30000) throw Error();
-      return String(value).trim();
+      if(Number.isFinite(v.numberValue)) return String(v.numberValue);
+      if(typeof v.stringValue!=='string' || v.stringValue.length>30000) throw Error();
+      return v.stringValue.trim();
     });
   });
 }
@@ -131,22 +165,56 @@ function packingGoogle(pack,changed) {
       grant=next;
     }
     reading();
-    const response=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'/values:batchGetByDataFilter',{
-      signal,method:'POST',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
-      headers:{Authorization:'Bearer '+grant.token,'Content-Type':'application/json'},
-      body:JSON.stringify({dataFilters:[{gridRange:{sheetId}}],majorDimension:'ROWS',valueRenderOption:'UNFORMATTED_VALUE'})
-    });
-    signal.throwIfAborted();
-    if([401,403,404].includes(response.status)) {
-      grant=null;
-      throw new PackingAccessError(response.status===401?'Google access expired. Please reconnect.':
-        'Can’t open this Sheet. Choose a Google account with access to the workbook.');
-    }
-    if(!response.ok) throw new PackingAccessError('Google Sheets is unavailable. Please try again later.');
-    try {
+    const endpoint='https://sheets.googleapis.com/v4/spreadsheets/'+id;
+    async function get(params) {
+      current();
+      let response;
+      try {
+        response=await fetch(endpoint+'?'+new URLSearchParams(params),{
+          signal,method:'GET',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+          headers:{Authorization:'Bearer '+grant.token}
+        });
+      } catch {
+        current();
+        throw new PackingAccessError('Couldn’t reach Google Sheets. Try connecting again.');
+      }
+      current();
+      if([401,403,404].includes(response.status)) {
+        grant=null;
+        if(response.status===401) throw new PackingAccessError('Google access expired. Please reconnect.');
+        if(response.status===404) throw new PackingAccessError('Google couldn’t find or open this Sheet.');
+        // Only use known reason codes. Google messages can include private details.
+        let reasons=[];
+        try {
+          const raw=await response.text();
+          if(raw.length<=1024*1024) {
+            const details=JSON.parse(raw)?.error?.details;
+            if(Array.isArray(details)) reasons=details.map(detail=>detail?.reason);
+          }
+        } catch {}
+        current();
+        if(reasons.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
+          throw new PackingAccessError('Google rejected the Sheets permission. Please reconnect.');
+        if(reasons.includes('SERVICE_DISABLED'))
+          throw new PackingAccessError('The Google Sheets API is disabled for this app.');
+        throw new PackingAccessError('Google denied this read. Sheet permissions or an organization policy may restrict access.');
+      }
+      if(response.status!==200) throw new PackingAccessError('Google Sheets is unavailable. Please try again later.');
       const raw=await response.text();
+      current();
       if(raw.length>1024*1024) throw Error();
-      const rows=googleRows(JSON.parse(raw),id,sheetId);
+      return JSON.parse(raw);
+    }
+    try {
+      const metadata=await get({fields:'spreadsheetId,sheets(properties(sheetId,title))'});
+      current();
+      const title=googleTab(metadata,id,sheetId).properties.title;
+      const body=await get({
+        ranges:"'"+title.replace(/'/g,"''")+"'",
+        fields:'spreadsheetId,sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(effectiveValue))))'
+      });
+      current();
+      const rows=googleRows(googleTab(body,id,sheetId,title));
       // A live response pins both IDs, so a renamed list is safe. CSV must
       // still match the published title because it carries no authenticated ID.
       if(!rows[0]?.[1]) throw Error();
@@ -155,7 +223,9 @@ function packingGoogle(pack,changed) {
       current();
       if(!enabled && select) remember(true);
       return result;
-    } catch {
+    } catch(error) {
+      current();
+      if(error instanceof PackingAccessError) throw error;
       throw new PackingAccessError('Couldn’t verify this packing tab. Check its headings and checkboxes.');
     }
   }

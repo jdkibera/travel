@@ -383,7 +383,15 @@ def check_google(tab,origin,secret):
     """Exercise the real controller without any external access or Google account."""
     slug='standard-alpha'
     sdk='https://accounts.google.com/gsi/client'
-    api='https://sheets.googleapis.com/v4/spreadsheets/'+slug+'/values:batchGetByDataFilter'
+    from urllib.parse import parse_qs
+    api='https://sheets.googleapis.com/v4/spreadsheets/'+slug
+    # spreadsheets.get accepts spreadsheets.readonly. The two filtered POST
+    # methods require a different grant even when fetching only values.
+    props=dict(sheetId=0,title="Traveller's list & gear #2")
+    lookup='spreadsheetId,sheets(properties(sheetId,title))'
+    cells='spreadsheetId,sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(effectiveValue))))'
+    requests={'lookup':{'fields':[lookup]},
+              'read':{'fields':[cells],'ranges':["'Traveller''s list & gear #2'"]}}
     scope='https://www.googleapis.com/auth/spreadsheets.readonly'
     scope_test="""window.google={accounts:{oauth2:{initTokenClient(options){
       (window.calls??=[]).push([options.scope,options.include_granted_scopes,options.prompt]);
@@ -397,9 +405,16 @@ def check_google(tab,origin,secret):
     }}}}"""
     rows=[['Open list ↗','Revised list'],['Category','Added','✓','Traveler','✓'],
           ['Clothing','Hat',True,'4 tops',False],['','','','Socks: 7',True]]
-    grid=dict(gridRange=dict(sheetId=0))
-    matched=dict(dataFilters=[grid],valueRange=dict(majorDimension='ROWS',values=rows))
-    body=dict(spreadsheetId=slug,valueRanges=[matched])
+    def as_cell(v):
+        if v=='':return {}
+        return dict(effectiveValue={'boolValue' if type(v) is bool else 'stringValue':v})
+    def as_row(row):
+        return dict(values=[as_cell(v) for v in row])
+    data=dict(rowData=[as_row(row) for row in rows])
+    sheet=dict(properties=props,data=[data])
+    body=dict(spreadsheetId=slug,sheets=[sheet])
+    metadata=dict(spreadsheetId=slug,sheets=[dict(properties=dict(sheetId=14,title='Other')),
+                                             dict(properties=props)])
     seen=[]
     response=body
     code=200
@@ -410,15 +425,22 @@ def check_google(tab,origin,secret):
         req=route.request
         headers={'Access-Control-Allow-Origin':origin.split('/travel/')[0],
                  'Access-Control-Allow-Headers':'authorization,content-type',
-                 'Access-Control-Allow-Methods':'POST'}
+                 'Access-Control-Allow-Methods':'GET'}
         if req.method=='OPTIONS':
             return route.fulfill(status=204,headers=headers)
-        seen.append('read' if (req.method=='POST' and req.url==api and
-            req.headers.get('authorization')=='Bearer fixture-only-token' and
-            not req.headers.get('referer') and not req.headers.get('cookie') and
-            req.post_data_json==dict(dataFilters=[grid],majorDimension='ROWS',
-                                    valueRenderOption='UNFORMATTED_VALUE')) else 'invalid')
-        route.fulfill(json=response,status=code,headers=headers)
+        path,_,params=req.url.partition('?')
+        kind=next((k for k,q in requests.items() if q==parse_qs(params,keep_blank_values=True)),'invalid')
+        if (req.method!='GET' or path!=api or kind=='invalid' or req.post_data is not None
+                or req.headers.get('authorization')!='Bearer fixture-only-token'
+                or req.headers.get('referer') or req.headers.get('cookie')):
+            seen.append('invalid')
+            return route.fulfill(status=403,headers=headers,
+                    json=dict(error=dict(details=[dict(reason='ACCESS_TOKEN_SCOPE_INSUFFICIENT')])))
+        seen.append(kind)
+        if code!=200:
+            return route.fulfill(status=code,headers=headers,json=dict(error=dict(
+                message='UNSAFE_PROVIDER_DETAIL',details=[dict(reason=reason)])))
+        route.fulfill(json=metadata if kind=='lookup' else response,headers=headers)
     tab.route(sdk,script)
     tab.route('https://sheets.googleapis.com/**',answer)
     def click(control='.pack-sync'):
@@ -436,26 +458,44 @@ def check_google(tab,origin,secret):
         tab.evaluate('v=>window.mode=v',mode)
         require('unchanged' in click(connect) and seen==['sdk'],'Read after canceled Google request')
     tab.evaluate("window.mode='ok'")
-    require('Updated from Google' in click(connect) and seen==['sdk','read']
+    require('Updated from Google' in click(connect) and seen==['sdk','lookup','read']
             and tab.evaluate('window.calls')==[[scope,False,'select_account']]*3
             and tab.locator('.pack-filter').input_value()=='1'
             and tab.locator('.pack-name:visible').all_text_contents()==['Tops · 4','Socks · 7']
             and tab.locator('.pack-total').text_content()=='2 of 2 packed'
             and tab.locator('.pack-advice').is_visible(),'Direct packing refresh or local override')
-    rows.append(['Gear','','','Flask',False])
+    data['rowData'].append(as_row(['Gear','','','Flask',False]))
     require('Updated from Google' in click() and tab.evaluate('window.calls.length')==3 and
             tab.locator('.pack-total').text_content()=='2 of 3 packed','One-click live re-read')
     before=tab.locator('.pack-grid').inner_text()
-    for response in [dict(body,spreadsheetId='other'),dict(body,valueRanges=[]),
-                     dict(body,valueRanges=[dict(matched,dataFilters=[dict(gridRange=dict(sheetId=9))])]),
-                     dict(body,valueRanges=[dict(matched,valueRange=dict(majorDimension='ROWS',
-                          values=rows+[['','','','<style>']]))])]:
+    valid=metadata
+    for metadata in [dict(valid,spreadsheetId='other'),dict(valid,sheets=valid['sheets'][:1]),
+                     dict(valid,sheets=valid['sheets']*2)]:
+        n=len(seen)
+        require('unchanged' in click() and seen[n:]==['lookup'] and
+                tab.locator('.pack-grid').inner_text()==before,'Bad sheet metadata passed')
+    metadata=valid
+    error=dict(values=[{},dict(effectiveValue=dict(errorValue=dict(type='REF')))])
+    for response in [dict(body,spreadsheetId='other'),dict(body,sheets=[]),
+                     dict(body,sheets=[sheet,sheet]),
+                     *[dict(body,sheets=[dict(sheet,properties=bad)]) for bad in
+                        (dict(props,sheetId=9),dict(props,title='Renamed'),dict(title=props['title']))],
+                     *[dict(body,sheets=[dict(sheet,data=blocks)]) for blocks in
+                        ([data,data],[dict(data,startColumn=1)],[dict(data,startRow=2)],
+                         [dict(rowData=data['rowData']+[error])],
+                         [dict(rowData=data['rowData']+[as_row(['','','','<style>'])])])]]:
         require('unchanged' in click() and tab.locator('.pack-grid').inner_text()==before,
                 'Accepted wrong or malformed response')
     response=body
-    for code in (401,403,429):
-        require('unchanged' in click() and tab.locator('.pack-grid').inner_text()==before,
-                'Access failure changed list')
+    for code,reason in [(401,''),(403,'ACCESS_TOKEN_SCOPE_INSUFFICIENT'),(403,'SERVICE_DISABLED'),
+                        (403,'PERMISSION_DENIED'),(404,''),(429,'')]:
+        n=len(seen)
+        info=click()
+        require('unchanged' in info and 'UNSAFE_PROVIDER_DETAIL' not in info and
+                tab.locator('.pack-grid').inner_text()==before and seen[n:]==['lookup'],
+                'Access failure changed list or leaked provider details')
+        if reason in ('ACCESS_TOKEN_SCOPE_INSUFFICIENT','SERVICE_DISABLED'):
+            require('choose a google account' not in info.lower(),'Setup failure blamed the user')
     code=200
     tab.evaluate("window.mode='wait'")
     tab.locator(connect).click()
@@ -469,7 +509,7 @@ def check_google(tab,origin,secret):
                         .includes('fixture-only-token')"""),'Late or persisted credential')
     conformance._load(tab,origin+slug+'/packing',secret,'.pack-pane')
     require(len(seen)==n and 'Updated from Google' in click() and
-            seen[n:]==['sdk','read'] and tab.evaluate('window.calls')==[[scope,False,'']],
+            seen[n:]==['sdk','lookup','read'] and tab.evaluate('window.calls')==[[scope,False,'']],
             'Remember the choice, never the token')
     # Stop in a second guide with a Google read still in flight here.
     pending=[]
