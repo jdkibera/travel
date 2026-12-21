@@ -1,14 +1,15 @@
 // A single Web Mercator view for both street tiles and the offline schematic.
 // Charts have their own projections. Never align them to a guessed extent.
-function eventAtlas(points, onSelect, charts) {
+function eventAtlas(points, onSelect, area) {
   const root=attr(el('div','event-atlas'),{role:'region','aria-label':'Map of places'});
-  if(!points.length) {
+  if(!points.length && !area) {
     root.append(el('p','atlas-empty','No mapped locations in this selection.'));
     return root;
   }
   const colors={Booked:'booked',Planned:'planned',Maybe:'maybe'};
-  const legend=el('div','atlas-legend',Object.keys(colors).map(s=>
-    el('span',colors[s],s)));
+  const legend=area ? el('span','atlas-area',area.label+' area · No event pins') :
+    el('div','atlas-legend',Object.keys(colors).map(s=>
+      el('span',colors[s],s)));
   const tiles=attr(el('div','atlas-tiles'),{'aria-hidden':'true'});
   const pins=el('div','atlas-pins');
   const layer=el('div','atlas-layer',tiles,pins);
@@ -19,6 +20,7 @@ function eventAtlas(points, onSelect, charts) {
   const mode=attr(el('span','atlas-mode'),{role:'status'});
   const retry=button('atlas-retry','Retry',()=>{
     failed=false;
+    root.classList.remove('atlas-unavailable');
     view.focus({preventScroll:true});
     render();
   });
@@ -29,14 +31,14 @@ function eventAtlas(points, onSelect, charts) {
   }
   const minus=control('Zoom out','−',()=>zoomBy(-1));
   const plus=control('Zoom in','+',()=>zoomBy(1));
-  const fit=control('Fit all places','Fit all',()=>frame(locations));
+  const fit=control(area?'Fit region':'Fit all places',area?'Fit region':'Fit all',()=>frame(locations));
   root.append(el('div','atlas-bar',legend,el('div','atlas-controls',minus,plus,fit)),
     el('div','atlas-frame',view,menu),
     el('div','atlas-foot',el('div','atlas-info',mode,retry,scale),credit));
 
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   // Cut the world in the longest empty longitude interval, including across 180°.
-  const locations=points.map(p=>{
+  const locations=(area?area.points:points).map(p=>{
     const phi=clamp(p.lat,-85.05112878,85.05112878)*Math.PI/180;
     return {p,x:(p.lon+180)/360,y:(1-Math.asinh(Math.tan(phi))/Math.PI)/2};
   });
@@ -54,8 +56,11 @@ function eventAtlas(points, onSelect, charts) {
     const dx=Math.max(...x)-left,dy=Math.max(...y)-top;
     cx=left+dx/2;
     cy=top+dy/2;
-    const size=Math.min(Math.max(1,width-88)/(dx||1e-12),Math.max(1,height-106)/(dy||1e-12));
-    zoom=clamp(Math.floor(Math.log2(size/256)),0,list===locations?16:19);
+    // Leave a 22px radius plus 2px clearance at each edge. Labels can
+    // move to the other side of the marker on smaller screens.
+    const size=Math.min(Math.max(1,width-48)/(dx||1e-12),Math.max(1,height-48)/(dy||1e-12));
+    const maxZoom=area?13:list===locations?16:19;
+    zoom=clamp(Math.floor(Math.log2(size/256)),0,maxZoom);
     render();
   }
   function zoomBy(delta,x=width/2,y=height/2) {
@@ -170,7 +175,8 @@ function eventAtlas(points, onSelect, charts) {
   function schematic() {
     clearTiles();
     failed=true;
-    mode.textContent='Schematic · North up';
+    mode.textContent=area?'Street map unavailable':'Schematic · North up';
+    if(area) root.classList.add('atlas-unavailable');
     retry.hidden=false;
   }
   function streets(left,top) {
@@ -234,7 +240,7 @@ function eventAtlas(points, onSelect, charts) {
     scale.style.width=distance/meters+'px';
     scale.textContent=distance>=1000?distance/1000+' km':Number(distance.toPrecision(2))+' m';
     pins.style.backgroundPosition=(-left%64)+'px '+(-top%64)+'px';
-    drawPins(left,top);
+    if(!area) drawPins(left,top);
     if(failed || !navigator.onLine) return schematic();
     mode.textContent='Loading streets…';
     retry.hidden=true;

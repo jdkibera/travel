@@ -34,6 +34,10 @@ function atlas(points) {
   return svg;
 }
 
+function hasPoint(p) {
+  return Number.isFinite(p.lat) && Number.isFinite(p.lon);
+}
+
 // Match the destinations in itinerary order. The same trip-wide groups drive
 // both dialogs even when a category or a particular day has very few results.
 function eventRegions(data,list) {
@@ -42,19 +46,31 @@ function eventRegions(data,list) {
   const matches=(p,name)=>p.country===name || p.region===name || p.town===name;
   const stops=data.places.filter(p=>route.some(name=>matches(p,name)));
   let names=route.filter(name=>stops.some(p=>matches(p,name)));
-  const country=stops[0]?.country;
-  // When the itinerary names towns and the Sheet subdivides them into
-  // districts, give the whole destination one tab.
-  if(country && names.length>1 && stops.every(p=>p.country===country &&
-      names.includes(p.town) && !names.includes(p.region))) names=[country];
   if(!names.length) {
     const places=data.places.filter(p=>p.type!=='Transportation');
     names=[...new Set(places.map(p=>p.town||p.region||p.country).filter(n=>n && n!==origin))];
     if(!names.length && origin) names=[origin];
   }
+  // Keep itinerary towns separate. A dated activity can be in a nearby
+  // village or have a conflicting town. Use its day's base only when a
+  // pin is within 10 km of a stay in exactly that one destination.
+  const days=new Map(data.days.map(d=>[d.date,d.locations]));
+  const stays=stops.filter(p=>p.type==='Lodging' && names.includes(p.town) && hasPoint(p));
+  const local=new Map();
+  if(new Set(stays.map(s=>s.town)).size>1) {
+    for(const p of list) {
+      const day=days.get(p.date);
+      if(p.type!=='Activity' || !hasPoint(p) || p.town===origin || day?.length!==1 ||
+          day[0]===p.town || names.includes(p.region) || names.includes(p.country)) continue;
+      const near=new Set(stays.filter(s=>s.country===p.country &&
+        Math.hypot(s.lat-p.lat,(s.lon-p.lon)*Math.cos(p.lat*Math.PI/180))*111<=10).map(s=>s.town));
+      if(near.size===1 && near.has(day[0])) local.set(p,day[0]);
+    }
+  }
   const regions=[];
   for(const label of names) {
-    const places=list.filter(p=>matches(p,label) || (p.town && !names.some(n=>matches(p,n)) &&
+    const places=list.filter(p=>local.has(p)?local.get(p)===label:
+      matches(p,label) || (p.town && !names.some(n=>matches(p,n)) &&
       stops.find(s=>s.town===p.town && s.country===p.country && names.includes(s.region))?.region===label));
     if(places.length) regions.push({label,places});
   }
@@ -98,7 +114,7 @@ function eventDirectory(data,isMap) {
   const panel=attr(el('div','event-panel',categories,diagram,
     el('div','event-summary',count,status),groups),{id:id+'-panel',role:'tabpanel'});
   const pane=el('section',(isMap?'map-pane':'stay-pane')+' event-directory',scope,tabs,panel);
-  let all,dayEvents,subset=[],category='',rows=[];
+  let all,dayEvents,subset=[],category='',rows=[],area;
   function schedule(p) {
     const dates=p.dates?.length?p.dates:p.date?[p.date]:[];
     const stamp=iso=>{
@@ -139,13 +155,15 @@ function eventDirectory(data,isMap) {
     if(!total) groups.append(el('p','event-empty','No matches. Choose another category or status.'));
     const points=[];
     hits.forEach((p,i)=>{
-      if(Number.isFinite(p.lat) && Number.isFinite(p.lon))
+      if(hasPoint(p))
         points.push({name:p.name,lat:p.lat,lon:p.lon,index:i+1,status:p.status});
     });
     if(points.length!==total) count.textContent+=' · '+points.length+' mapped';
+    count.title=points.length===total?'':'Pins use Latitude and Longitude from the Itinerary tab. Nearby events share a marker.';
     diagram.replaceChildren();
-    if(points.length) diagram.append(eventAtlas(points,select,data.charts));
-    show(diagram,points.length);
+    const overview=total && !points.length && area?.points.length ? area : null;
+    if(points.length || overview) diagram.append(eventAtlas(points,select,overview));
+    show(diagram,points.length || !!overview);
     syncLinks(pane);
   }
   function chooseRegion(region,tab) {
@@ -155,6 +173,7 @@ function eventDirectory(data,isMap) {
     }
     panel.setAttribute('aria-labelledby',tab.id);
     subset=region.places;
+    area=region.area;
     category='';
     const options=[...new Set(subset.map(p=>p.category).filter(Boolean))].sort();
     categories.replaceChildren(...['',...options].map(value=>{
@@ -170,7 +189,16 @@ function eventDirectory(data,isMap) {
   }
   function reset(list) {
     status.value='';
-    const regions=eventRegions(data,list);
+    // A region can still provide map bounds when this selection has no
+    // coordinates. Never draw or count another event as one of the hits.
+    const eligible=new Set(list);
+    const regions=eventRegions(data,data.places).flatMap((region,i,groups)=>{
+      const isAll=i===groups.length-1;
+      const places=region.places.filter(p=>eligible.has(p));
+      const area=isAll || list===dayEvents ? null :
+        {label:region.label,points:region.places.filter(hasPoint)};
+      return isAll || places.length ? [{label:region.label,places,area}] : [];
+    });
     const buttons=regions.map((r,i)=>{
       const tab=button('',r.label,()=>{
         if(tab.getAttribute('aria-selected')!=='true') chooseRegion(r,tab);
@@ -207,6 +235,7 @@ function eventDirectory(data,isMap) {
     categories.replaceChildren();
     rows=[];
     subset=[];
+    area=null;
   }
   status.addEventListener('change',refresh);
   return {pane,open,clear};

@@ -5,8 +5,9 @@
   background:var(--paper); font:500 13px/1.35 system-ui,sans-serif;
   container-type:inline-size;
 }
-.event-atlas .booked { --mark:#176250 }
-.event-atlas .planned { --mark:#285d92 }
+.event-directory { --booked:#08703c; --planned:#2455e6 }
+.event-atlas .booked { --mark:var(--booked) }
+.event-atlas .planned { --mark:var(--planned); --mark-radius:16% }
 .event-atlas .maybe { --mark:#a04923 }
 .event-atlas .cluster { --mark:#33394d }
 .event-atlas .atlas-bar,.event-atlas .atlas-foot,.event-atlas .atlas-menu-head {
@@ -17,10 +18,10 @@
 .event-atlas .atlas-legend,.event-atlas .atlas-info,.event-atlas .atlas-controls {
   display:flex; align-items:center; flex-wrap:wrap; gap:8px;
 }
-.event-atlas .atlas-legend { gap:6px 16px; font-size:12px }
+.event-atlas .atlas-legend { gap:6px 16px; font-size:12px; color:var(--pen) }
 .event-atlas .atlas-legend span { display:flex; gap:6px; align-items:center }
 .event-atlas .atlas-legend span::before {
-  content:""; width:10px; height:10px; background:var(--mark); border-radius:50%;
+  content:""; flex:none; width:12px; height:12px; background:var(--mark); border-radius:var(--mark-radius,50%);
 }
 .event-atlas .atlas-controls { gap:0; font-weight:600; margin-left:auto }
 .event-atlas .atlas-controls button,.event-atlas .atlas-menu-head button {
@@ -57,7 +58,7 @@
 }
 .event-atlas .atlas-pin b,.event-atlas .atlas-choice b {
   display:grid; place-items:center; width:32px; height:32px; line-height:1;
-  font-weight:700; font-size:13px; color:white; border-radius:50%;
+  font-weight:700; font-size:13px; color:white; border-radius:var(--mark-radius,50%);
   border:2px solid #fffaf0; background:var(--mark);
   box-shadow:0 0 0 1px #3730224a,0 2px 5px #2d251943;
 }
@@ -69,7 +70,7 @@
 .event-atlas .atlas-name {
   visibility:hidden; position:absolute; white-space:nowrap; max-width:min(172px,62cqw);
   overflow:hidden; text-overflow:ellipsis; background:#fffaf0f5; border-radius:4px;
-  box-shadow:0 1px 3px #49351e42; padding:0 6px; font:600 12px/22px system-ui,sans-serif;
+  box-shadow:0 1px 3px #49351e42; padding:0 6px; color:var(--pen); font:600 12px/22px system-ui,sans-serif;
 }
 .event-atlas .atlas-foot {
   border-top:1px solid var(--line); font-size:11px; padding:8px 12px; gap:8px;
@@ -94,9 +95,16 @@
 }
 .event-atlas .atlas-choice b { flex:none; box-shadow:none }
 .event-atlas .atlas-choice small { margin-left:auto; color:var(--mark); flex:none; font-size:11px; font-weight:400; text-transform:uppercase; letter-spacing:.06em }
+.event-atlas.atlas-unavailable :is(.atlas-frame,.atlas-controls,.atlas-scale) { display:none }
 .event-atlas .atlas-empty { padding:18px; text-align:center }
+@media screen and (forced-colors:active) {
+  .event-atlas .atlas-legend span::before,.event-atlas :is(.atlas-pin,.atlas-choice) b {
+    forced-color-adjust:none; color:Canvas; background:CanvasText; border-color:Canvas; box-shadow:none;
+  }
+}
 @container (max-width: 390px) {
   .event-atlas .atlas-bar { padding:7px 8px 4px; justify-content:center }
+  .event-atlas .atlas-legend { column-gap:10px; justify-content:center }
   .event-atlas .atlas-controls { margin:0 }
   .event-atlas .atlas-foot { justify-content:center; padding:4px; gap:3px 8px }
   .event-atlas .atlas-foot a { margin:0 }
@@ -139,7 +147,7 @@
 .event-directory .places { padding:0; list-style:none }
 .event-directory .event-entry {
   display:grid; grid-template-columns:34px minmax(0,1fr); gap:10px; padding:16px 4px;
-  scroll-margin-top:76px;
+  scroll-margin-top:8px;
 }
 .event-directory .event-entry:first-child,.event-directory .fact { border:0 }
 .event-directory .event-entry:focus { outline:2px solid var(--gold); outline-offset:-2px; background:var(--cream) }
@@ -158,8 +166,8 @@
   font:400 11px/1.5 system-ui,sans-serif; text-transform:uppercase; letter-spacing:.07em;
   border-radius:4px; padding:2px 7px;
 }
-.event-directory .event-status[data-status="Booked"] { color:#176250; background:#e3f1ea }
-.event-directory .event-status[data-status="Planned"] { color:#285d92; background:#e5eff9 }
+.event-directory .event-status[data-status="Booked"] { color:var(--booked); background:#e3f1ea }
+.event-directory .event-status[data-status="Planned"] { color:var(--planned); background:#e5eff9 }
 .event-directory .event-status[data-status="Maybe"] { color:#93401d; background:#f9e9da }
 .event-directory .event-dates { gap:0 16px; margin-bottom:6px }
 .event-directory .event-dates a { display:inline-flex; align-items:center; min-height:36px; font-size:14px }
@@ -169,7 +177,7 @@
   .event-regions button { padding:6px 8px; font-size:16px }
   .event-categories button { padding-inline:7px }
   .event-directory .event-summary { gap:4px 8px; font-size:13px }
-  .event-summary select { font-size:16px; padding:4px 6px }
+  .event-summary select { padding-block:4px; padding-inline-start:10px }
   .event-directory .result-count { flex:1 1 100px }
   .event-directory .event-entry { gap:6px; padding-inline:1px }
 }

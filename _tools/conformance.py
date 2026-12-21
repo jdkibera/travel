@@ -96,6 +96,48 @@ def _expected(slug, trip, registry):
     return agenda_spec(spec,trip) if 'agenda' in trip else spec
 
 
+def _expected_regions(places, days):
+    """Compute expected tab membership from the itinerary, independent of the UI."""
+    from math import cos, radians
+    origin=next((p['town'] for p in places if p['kind']=='Air'),None)
+    locations={d['date']:d['locations'] for d in days}
+    def labels(p):
+        return {p['town'],p['region'],p['country']}
+    route=dict.fromkeys(n for d in days for n in d['locations'] if n!=origin)
+    route_stops=[p for p in places if labels(p).intersection(route)]
+    names=[n for n in route if any(n in labels(p) for p in route_stops)]
+    if not names:
+        names=list(dict.fromkeys(p['town'] or p['region'] or p['country'] for p in places
+                                 if p['type']!='Transportation'))
+        names=[n for n in names if n and n!=origin] or ([origin] if origin else [])
+    members={n:[] for n in names}
+    stays=[p for p in places if p['type']=='Lodging' and p['town'] in names and p['lat'] is not None]
+    towns={s['town'] for s in stays}
+    districts={}
+    for p in route_stops:
+        if p['region'] in members:
+            districts.setdefault((p['country'],p['town']),p['region'])
+    for p in places:
+        hits=labels(p).intersection(names)
+        if not hits and p['town']:
+            hits={districts.get((p['country'],p['town']))}
+        day=locations.get(p['date'],[])
+        if (len(towns)>1 and len(day)==1 and day[0] in towns and p['type']=='Activity' and
+            p['lat'] is not None and p['town']!=origin and not {p['region'],p['country']}.intersection(names)):
+            def nearby(stay):
+                dy=stay['lat']-p['lat']
+                dx=(stay['lon']-p['lon'])*cos(radians(p['lat']))
+                return stay['country']==p['country'] and dx*dx+dy*dy<=(10/111)**2
+            if {s['town'] for s in stays if nearby(s)}==set(day):
+                hits=set(day)
+        for n in hits:
+            if n in members:members[n].append(p['id'])
+    result=[dict(label=n,ids=ids) for n,ids in members.items() if ids]
+    if origin and origin not in names and not any(p['town']==origin for p in route_stops):
+        result.append(dict(label=None,ids=[p['id'] for p in places if p['town']==origin]))
+    return result
+
+
 def agenda_spec(spec,trip):
     from urllib.parse import quote
     from events import span
@@ -119,9 +161,7 @@ def agenda_spec(spec,trip):
         places.append(dict(id=e['id'],name=e['name'],category=e['kind'],kind=e['kind'],region=e['region'],
                            town=e['town'],country=e['country'],date=e['date'],dates=span(e),status=e['status'],type=e['type'],lat=e['lat'],lon=e['lon'],
                            links=list(urls.values())))
-    origin=next((p['town'] for p in places if p['kind']=='Air'),None)
-    destinations=list(dict.fromkeys(n for d in trip['days'] for n in d['locations'] if n!=origin))
-    spec.update(agenda=True,places=places,pins=list(range(len(places))),destinations=destinations,
+    spec.update(agenda=True,places=places,pins=list(range(len(places))),regions=_expected_regions(places,trip['days']),
                 stays=[p['name'] for p in places if p['type']=='Lodging' or
                        (p['type']=='Activity' and p['kind'].lower() in ('eat','meal'))])
     travel=[]
@@ -591,11 +631,21 @@ _PROBE = r"""spec => {
     });
     const diagram=one('.diagram',pane);
     const indices=expected.flatMap((p,i)=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)?[i+1]:[]);
-    present(diagram,indices.length,'event diagram');
+    const overview=diagram.querySelector('.atlas-area');
+    present(diagram,indices.length || overview,'event diagram');
+    if(overview) {
+      check(!indices.length && expected.length && shown(overview) &&
+        !all('.atlas-pin',diagram).length && text(overview).includes('No event pins'),
+        'region overview has no event pins');
+    }
     if(!indices.length) return;
     const atlas=one('.event-atlas',diagram);
     check(shown(atlas) && same(all('.atlas-legend span',atlas).filter(shown).map(text),
       ['Booked','Planned','Maybe']),'map legend');
+    const marks=all('.atlas-legend span',atlas).map(s=>getComputedStyle(s,'::before'));
+    check(marks[0].borderRadius!==marks[1].borderRadius &&
+      (matchMedia('(forced-colors: active)').matches || marks[0].backgroundColor!==marks[1].backgroundColor),
+      'distinct booked and planned markers');
     check(shown(one('a[href="https://www.openstreetmap.org/copyright"]',atlas)),'map credit');
     const pins=all('.atlas-pin',atlas);
     const numbers=pins.flatMap(b=>b.dataset.indices.split(',').map(Number));
@@ -608,34 +658,37 @@ _PROBE = r"""spec => {
     }
   }
   async function eventFilters(pane,places,whole,limited) {
-    const verify=list=>eventResults(pane,list);
+    const box=dialog.getBoundingClientRect();
+    const verify=list=>{
+      const now=dialog.getBoundingClientRect();
+      check(['x','y','width','height'].every(k=>Math.abs(now[k]-box[k])<1),
+        'stable dialog across filters');
+      eventResults(pane,list);
+    };
     const tabs=all('[role=tab]',pane), last=tabs.at(-1);
     const choices=one('.event-categories',pane);
     const status=one('select',pane);
     check(!all('input[type=search]',pane).length && status.getAttribute('aria-label')==='Status' &&
       status.value==='' && same([...status.options].map(o=>o.value),['','Booked','Planned','Maybe']),
       'status is the only dropdown');
+    check(matchMedia('(forced-colors: active)').matches ||
+      (getComputedStyle(status).appearance==='none' && parseFloat(getComputedStyle(status).paddingRight)>=28),
+      'inset dropdown arrow');
     check(order([one('[role=tablist]',pane),choices,one('.diagram',pane),status,one('.event-groups',pane)]) &&
       shown(status) && shown(choices),'directory navigation order');
     check(last && text(last)==='All regions' && tabs.every(shown) &&
       one('[role=tab][aria-selected=true]',pane)===(limited?last:tabs[0]),'default region');
-    if(!limited) {
-      const matches=(p,n)=>[p.country,p.region,p.town].includes(n);
-      const dest=spec.destinations.find(n=>places.some(p=>matches(p,n)));
-      const first=text(tabs[0]);
-      const initial=all('.event-entry',pane).map(e=>e.dataset.event);
-      if(dest) {
-        const stop=places.filter(p=>matches(p,dest));
-        check(tabs.length>1 && (first===norm(dest) || stop.every(p=>first===norm(p.country))) &&
-          stop.every(p=>initial.includes(p.id)),'first itinerary destination');
-      }
-      if(tabs.length>1) {
-        check(initial.length && places.filter(p=>matches(p,first)).every(p=>initial.includes(p.id)),
-          'destination coverage');
-        verify(places.filter(p=>initial.includes(p.id)));
-        last.click(); await tick();
-      }
+    const expectedTabs=spec.regions.map(r=>({
+      label:r.label,items:places.filter(p=>r.ids.includes(p.id))
+    })).filter(r=>r.items.length);
+    check(tabs.length===expectedTabs.length+1,'regional tab count');
+    for(const [i,region] of expectedTabs.entries()) {
+      check(region.label===null || text(tabs[i])===norm(region.label),'itinerary destination order');
+      if(limited) continue;
+      if(i) { tabs[i].click(); await tick() }
+      verify(region.items);
     }
+    if(!limited && expectedTabs.length) { last.click(); await tick() }
     verify(places);
     const buttons=all('button',choices);
     const kinds=[...new Set(places.map(p=>p.category).filter(Boolean))].sort();

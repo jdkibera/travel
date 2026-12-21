@@ -296,14 +296,31 @@ def check_regions(tab):
   const names=list=>eventRegions(data,list).map(r=>[r.label,r.places.length]);
   const whole=names(data.places),dining=names([homeMeal,c,a,b]);
   data.days=[{locations:['Home','Town','Other']}];
-  return [whole,dining,names([city,a,b])];
+  const towns=names([city,a,b]);
+  // Two stays, one off-site meal, one conflicting town, one distant pin
+  // and an unlocated event. A shared country must not collapse the route.
+  Object.assign(a,{lat:45,lon:2});
+  Object.assign(b,{lat:45,lon:3});
+  const meal={...b,date:'2026-06-02',kind:'Eat',type:'Activity',lon:2.001};
+  const village={...meal,town:'Village',lon:1.96};
+  const far={...meal,lon:3.01};
+  const unlocated={...meal,lat:null,lon:null};
+  data.days.push({date:meal.date,locations:['Town']});
+  data.places.push(meal,village,far,unlocated);
+  const group=list=>eventRegions(data,list).map(r=>[r.label,r.places.map(p=>list.indexOf(p))]);
+  const places=group([meal,village,far,unlocated]);
+  data.days[1].locations.push('Other');
+  const transfer=group([meal,far]);
+  return [whole,dining,towns,places,transfer];
 }"""
     js=(travel.SRC/'dialogs.js').read_text()
     actual=tab.evaluate(tests.replace('() => {','() => {\n'+js+'\n',1))
     require(actual==[
         [['Coast',2],['Hills',1],['HME',2],['All regions',5]],
         [['Coast',2],['Hills',1],['HME',1],['All regions',4]],
-        [['Coast',2],['HME',1],['All regions',3]]],
+        [['Town',1],['Other',1],['HME',1],['All regions',3]],
+        [['Town',[0,1]],['Other',[2,3]],['All regions',[0,1,2,3]]],
+        [['Other',[0,1]],['All regions',[0,1]]]],
         'Destination order, origin or neighborhood grouping')
 
 
