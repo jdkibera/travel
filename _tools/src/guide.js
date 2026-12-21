@@ -36,7 +36,7 @@ function guidePage(source,latestPacking) {
     status.textContent=text;
     timer=setTimeout(()=>{status.textContent='';},2800);
   }
-  const packing=link('Packing list',urlRoot.pathname+'packing');
+  const packing=link('Packing List',urlRoot.pathname+'packing');
   let packingStatus='closed', packingEntry=null;
   const overlay=dialogs(data,onPackingClose,latestPacking);
   const route=journey(data);
@@ -58,10 +58,8 @@ function guidePage(source,latestPacking) {
     if(selected!==null && rows[selected].root.hidden) select(null,false);
     tabs[i].focus({preventScroll:true});
   }),{'data-filter':group.key}),days.some(group.match)));
-  const nav=show(attr(el('nav','filters',el('div','tab-strip',tabs)),
-    {'aria-label':'Filter itinerary'}),days.length);
-  const count=show(attr(el('span','count'),{'aria-live':'polite'}),days.length);
-  const today=button('','Today',()=>{applyFilter(0);select(current);});
+  const count=show(attr(el('span','count'),{'aria-live':'polite','data-action':'count'}),days.length);
+  const today=attr(button('','Today',()=>{applyFilter(0);select(current);}),{'data-action':'today'});
   function setToday() {
     current=localDayIndex(days,new Date());
     show(today,current!==-1);
@@ -72,20 +70,26 @@ function guidePage(source,latestPacking) {
   setInterval(()=>{ if (!document.hidden) setToday(); },60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setToday();});
   const refresh=data.agenda?itineraryRefresh(source,updateAgenda):null;
-  const controls=[
-    ['today',today],
-    ['map',show(button('','Map & places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
-    ['stays',show(button('','Stays & meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
-    ['packing',packing],
-    ['print',button('','Print',()=>window.print())],
-    ['maps',outbound('Google Maps',data.links.maps)],
+  function tool(node,label) {
+    return attr(node,{title:label,'aria-label':label});
+  }
+  function actions(items) {
+    return items.map(([key,node])=>attr(node,{'data-action':key}));
+  }
+  const tripTools=attr(el('div','trip-tools',actions([
     ['tripit',outbound('TripIt',data.links.tripit)],
-    ['sheet',outbound('Google Sheet',data.links.sheet)],
-    ...(refresh?[['refresh',refresh.trigger]]:[]),
-    ['count',count]
-  ];
-  const toolbar=attr(el('div','toolbar',controls.map(([key,node])=>attr(node,{'data-action':key}))),
-    {role:'group','aria-label':'Trip tools'});
+    ['maps',tool(link(icon('foldedMap'),data.links.maps),'Google Maps')],
+    ['sheet',tool(link(icon('workbook'),data.links.sheet),'Google Sheet')],
+    ['print',tool(button('',icon('print'),()=>window.print()),'Print')],
+    ...(refresh?[['refresh',refresh.trigger]]:[])
+  ])),{role:'group','aria-label':'Trip tools'});
+  const strip=show(el('div','tab-strip',tabs[0],today,tabs.slice(1)),days.length);
+  const nav=attr(el('nav','filters',strip,count,tripTools),{'aria-label':'Itinerary filters and trip tools'});
+  const toolbar=attr(el('div','toolbar',actions([
+    ['map',show(button('','Map & Places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
+    ['stays',show(button('','Stays & Meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
+    ['packing',packing]
+  ])),{role:'group','aria-label':'Guide sections'});
   const itinerary=show(attr(el('section','itinerary',rows.map(row=>row.root)),
     {'aria-label':'Daily itinerary'}),days.length);
   const main=attr(el('main','',nav,toolbar,refresh?.panel,route.root,noticeList(data.notices,'notices'),itinerary,

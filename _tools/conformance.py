@@ -292,8 +292,8 @@ _PROBE = r"""spec => {
   const nav = one('nav.filters'), bar = one('div.toolbar'), journey = one('section.journey');
   const intro = one('p.journey-copy',journey), toggle = one('button#journey-switch',journey);
   const entries = all('.entry'), filters = all('button[data-filter]',nav);
-  const dialog = one('dialog'), count = one('[data-action=count]',bar);
-  const tool = name => one('[data-action=' + name + ']',bar);
+  const dialog = one('dialog'), count = one('[data-action=count]',nav);
+  const tool = name => one('[data-action=' + name + ']',one('main'));
   const dated = spec.rows.length > 0;
   const active = e => check(document.activeElement === e, 'focus restoration');
   const day = i => {
@@ -415,10 +415,12 @@ _PROBE = r"""spec => {
     check(!dialog.open && !shown(dialog),'initial dialog');
     check(!document.body.textContent.includes('\u2197') && all('footer .icon-credit').length===1,
           'external link mark or credit');
-    check(all('.toolbar a[target="_blank"], a[data-row][target="_blank"], .pack-links a:first-of-type').every(a=>
+    check(all('.trip-tools a[data-action=tripit][target="_blank"], a[data-row][target="_blank"], .pack-links a:first-of-type').every(a=>
       a.querySelectorAll('.offsite[aria-hidden=true]').length===1),'missing external icon');
-    present(nav,dated,'filters'); present(bar,true,'toolbar');
-    check(filters.length===spec.filters.length && filters.length===all('button',nav).length &&
+    present(nav,true,'navigation'); present(bar,true,'toolbar');
+    const strip=one('.tab-strip',nav), tools=one('.trip-tools',nav);
+    present(strip,dated,'filters'); present(tools,true,'trip tools');
+    check(filters.length===spec.filters.length && filters.length===all('button[data-filter]',strip).length &&
           filters[0].dataset.filter==='all' && filters.at(-1).dataset.filter==='travel' &&
           new Set(filters.map(e=>e.dataset.filter)).size===filters.length,'filter inventory');
     filters.forEach((e,i)=>{
@@ -428,11 +430,22 @@ _PROBE = r"""spec => {
     });
     const expected = {today:todayIndex()>=0,map:spec.pins.length,stays:spec.stays.length,
       packing:true,print:true,maps:spec.links.maps,tripit:spec.links.tripit,sheet:spec.links.sheet,...(spec.agenda?{refresh:true}:{}),count:dated};
-    check(same([...bar.children].map(e=>e.dataset.action),Object.keys(expected)), 'toolbar order');
+    const actions = parent => [...parent.children].map(e=>e.dataset.action);
+    check(same(actions(bar),['map','stays','packing']) &&
+          same([...bar.children].map(text),['Map & Places','Stays & Meals','Packing List']) &&
+          getComputedStyle(bar).justifyContent==='center', 'guide section labels or alignment');
+    check(same(actions(tools),['tripit','maps','sheet','print',...(spec.agenda?['refresh']:[])]) &&
+          text(tool('tripit'))==='TripIt' && strip.contains(tool('today')), 'trip tools order');
+    for (const [key,name] of Object.entries({maps:'Google Maps',sheet:'Google Sheet',print:'Print',
+        ...(spec.agenda?{refresh:'Refresh itinerary from Google Sheets'}:{})})) {
+      const e=tool(key);
+      check(!text(e) && e.getAttribute('aria-label')===name && e.title===name &&
+            !!one('svg.glyph[aria-hidden=true] path',e).getAttribute('d'), 'trip icon or accessible name');
+    }
     for (const [name,yes] of Object.entries(expected)) {
       const e=tool(name);
       present(e,yes,name);
-      if (name==='packing') check(e.matches('a') && e.getAttribute('href')===spec.path+'packing' && text(e)==='Packing list','packing link');
+      if (name==='packing') check(e.matches('a') && e.getAttribute('href')===spec.path+'packing' && text(e)==='Packing List','packing link');
       else if (name in spec.links) {
         check(e.matches('a') && (yes ? e.getAttribute('href')===yes : !e.hasAttribute('href')),
               'toolbar destination');

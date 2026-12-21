@@ -7,8 +7,14 @@
 <meta name="travel-api" content="https://travel-api.kibera.com">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; font-src 'self' data:; img-src 'self' https://travel-api.kibera.com data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com; connect-src 'self' https://travel-api.kibera.com https://accounts.google.com/gsi/ https://sheets.googleapis.com; form-action 'self'">
 <title>Kibera Family Travel</title>
-<link rel="stylesheet" href="/travel/assets/travel-c792b41dbbdca63871dc.css">
-<script defer src="/travel/assets/travel-46a72db86baa1b851588.js"></script>
+<link rel="preload" as="image" href="/travel/assets/coast.jpg">
+<style>
+  body.locked { background-color:#143246; color:white }
+  /* Keep the live region and its space while the session resolves. */
+  #google-button:empty + [role="status"] { clip-path:inset(50%) }
+</style>
+<link rel="stylesheet" href="/travel/assets/travel-60215031d59c6a197d41.css">
+<script defer src="/travel/assets/travel-d47c232dcfaff52b04ff.js"></script>
 <body class="locked">
 <main class="access-gate">
   <small>KIBERA FAMILY</small>

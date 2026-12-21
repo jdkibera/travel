@@ -88,6 +88,9 @@ function picture(url, alt, cls, eager = false) {
 
 function icon(kind) {
   const paths = {
+    foldedMap:'M2 6 9 3l6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15',
+    workbook:'M7 3h14v18H7v-4M7 3v4M2 7h11v10H2zM5.5 10l4 4m0-4-4 4M13 8h8M13 12h8M13 16h8M17 8v8',
+    print:'M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM18 11h1',
     refresh:'M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4.1 7M3 14a9.2 9.2 0 0 0 16.9 3',
     copy:'M8 8h12v13H8z M5 16H3V3h12v2',
     share:'M12 16V2m-5 5 5-5 5 5M7 11H4v10h16V11h-3',
