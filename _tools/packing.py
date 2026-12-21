@@ -8,50 +8,52 @@ from qrcodegen import QrCode
 
 def template():
     t = schema.loads(Path(__file__).with_name('packing-template.json').read_bytes())
-    fields(t,'version categories accessories reservedHeaders defaultCategory')
-    require(t['version']==3 and t['categories'] and t['reservedHeaders'], 'Bad packing defaults')
-    schema.names(t['accessories'])
+    fields(t,'version categories reservedHeaders')
+    require(t['version']==4 and isinstance(t['categories'],dict) and t['categories']
+            and t['reservedHeaders'], 'Bad packing defaults')
+    schema.names(t['reservedHeaders'])
+    assigned=[]
+    for category,group in t['categories'].items():
+        text(category,True)
+        fields(group,'perTraveler assignOnce')
+        schema.names(group['perTraveler'])
+        schema.names(group['assignOnce'])
+        require(group['perTraveler'],'Missing personal items')
+        assigned.extend(group['assignOnce'])
+    schema.names(assigned)
     return t
 
 
-def accessory_rows(travelers,items,owners=None):
-    """Assign every (label, checked) pair once. Only used for seeding or explicit migrations."""
+def starter(travelers,owners=None):
+    """Seed new workbooks only. Existing Sheets supply their own categories and rows."""
+    t=template()
     schema.names(travelers)
-    config=template()
     names=[name.casefold() for name in travelers]
     require(names and len(set(names))==len(names)
-            and not {h.casefold() for h in config['reservedHeaders']}.intersection(names),'Invalid traveler')
+            and not {h.casefold() for h in t['reservedHeaders']}.intersection(names),'Invalid traveler')
     preferences={key.casefold():value.casefold() for key,value in (owners or {}).items()}
-    by_person=[[] for _ in travelers]
-    # Honor known owners first. Balance unassigned items across the actual party.
-    for matched in (True,False):
-        for index,(label,checked) in enumerate(items):
-            text(label,True)
-            require(type(checked) is bool,'Invalid accessory check')
-            preferred=preferences.get(label.casefold())
-            if (preferred in names)!=matched:
-                continue
-            owner=names.index(preferred) if matched else min(range(len(names)),key=lambda i:len(by_person[i]))
-            by_person[owner].append((index,label,checked))
-    for group in by_person:
-        group.sort()
-    return [[config['defaultCategory'],*[cell for group in by_person
-             for cell in (group[i][1:] if i<len(group) else ('',''))]]
-            for i in range(max(map(len,by_person)))]
-
-
-def starter(travelers,owners=None):
-    """One item and checkbox column per traveler. Never regenerate an edited workbook."""
-    t=template()
-    extras=accessory_rows(travelers,[(item,False) for item in t['accessories']],owners)
+    # Allocate across the entire list, so a missing owner does not overload the first traveler.
+    assigned={}
+    counts=[0]*len(names)
+    for group in t['categories'].values():
+        for item in group['assignOnce']:
+            preferred=preferences.get(item.casefold())
+            if preferred in names:
+                assigned[item]=names.index(preferred)
+                counts[assigned[item]]+=1
     rows=[['Category',*[x for name in travelers for x in (name,'✓')]]]
-    for category,items in t['categories'].items():
-        require(type(items) is list and items,'Missing category items')
-        for pos,item in enumerate(items):
-            rows.append([category if not pos else '',*([item,False]*len(travelers))])
-        if category==t['defaultCategory']:
-            rows.extend([['',*entry[1:]] for entry in extras])
-    require(t['defaultCategory'] in t['categories'],'Missing personal accessories category')
+    for category,group in t['categories'].items():
+        for pos,item in enumerate(group['perTraveler']):
+            rows.append([category if not pos else '',*([item,False]*len(names))])
+        personal=[[] for _ in names]
+        for item in group['assignOnce']:
+            if item not in assigned:
+                assigned[item]=counts.index(min(counts))
+                counts[assigned[item]]+=1
+            personal[assigned[item]].append(item)
+        for i in range(max(map(len,personal))):
+            rows.append(['',*[cell for items in personal
+                           for cell in ((items[i],False) if i<len(items) else ('',''))]])
     return rows
 
 

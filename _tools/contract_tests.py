@@ -132,13 +132,21 @@ def admission():
     sample=packing.project(packing.matrix(sheet,[rows[0],['Category','Person','✓'],
         ['Outerwear','1 jacket',True],['','Coat',False],['Bath'],['','Soap',False]]),first)
     require([i['heading'] for i in sample['groups'][0]['items']]==['Outerwear','Outerwear','Bath'],'Packing categories')
-    seed=packing.starter(['A','B'],{'Travel documents':'B','Snack bag':'Absent'})
+    seed=packing.starter(['A','B'],{'Travel documents':'B','Medication kit':'A','Snack bag':'Absent'})
     require(seed[0]==['Category','A','✓','B','✓'],'Unexpected packing columns')
-    items=[item for row in seed[1:] for item in row[1::2] if item]
-    require(all(items.count(v)==1 for v in packing.template()['accessories'])
-            and any(not r[0] and r[3]=='Travel documents' for r in seed),'Accessory ownership')
-    moved=packing.accessory_rows(['B','A'],[('Keys',True),('Book',False)],{'Keys':'A'})
-    require(moved==[['Accessories','Book',False,'Keys',True]],'Lost check during move')
+    defaults=packing.template()['categories']
+    require([r[0] for r in seed[1:] if r[0]]==list(defaults),'Repeated or missing heading')
+    people=packing.matrix(sheet,[rows[0],*seed])['groups']
+    for category,group in defaults.items():
+        for label in group['assignOnce']:
+            hits=[i['category'] for g in people for i in g['items'] if i['label']==label]
+            require(hits==[category],'Lost or repeated assignment')
+    for g in people:
+        found={i['label']:i['category'] for i in g['items']}
+        require(found.get('Toothbrush')=='Personal Care' and found.get('Day bag')=='Accessories'
+                and found.get('Medication kit')==('Personal Care' if g['name']=='A' else None)
+                and found.get('Travel documents')==('Accessories' if g['name']=='B' else None),
+                'Care, accessories or owner lost')
     reject(lambda:packing.starter(['Extras']))
     reject(lambda:schema.trip(dict(trip,packingKeys={'css':'forbidden'}),groups[first]))
     reject(lambda:packing.matrix(sheet,[rows[0],['Category','Name','✓',''],rows[2]]))

@@ -1,46 +1,62 @@
 {
-  "version": 3,
+  "version": 4,
   "categories": {
-    "Clothing": [
-      "4 tops",
-      "3 bottoms",
-      "5 pairs of underwear",
-      "Pajamas",
-      "1 dinner outfit",
-      "Swimsuit"
-    ],
-    "Outerwear": [
-      "1 jacket",
-      "1 sweater",
-      "1 hat"
-    ],
-    "Shoes & socks": [
-      "1 pair of sneakers",
-      "4 pairs of socks"
-    ],
-    "Accessories": [
-      "Sunglasses",
-      "Day bag",
-      "Toothbrush"
-    ]
+    "Clothing": {
+      "perTraveler": [
+        "4 tops",
+        "3 bottoms",
+        "5 pairs of underwear",
+        "Pajamas",
+        "1 dinner outfit",
+        "Swimsuit"
+      ],
+      "assignOnce": []
+    },
+    "Outerwear": {
+      "perTraveler": [
+        "1 jacket",
+        "1 sweater",
+        "1 hat"
+      ],
+      "assignOnce": []
+    },
+    "Shoes & socks": {
+      "perTraveler": [
+        "1 pair of sneakers",
+        "4 pairs of socks"
+      ],
+      "assignOnce": []
+    },
+    "Accessories": {
+      "perTraveler": [
+        "Sunglasses",
+        "Day bag"
+      ],
+      "assignOnce": [
+        "Travel documents",
+        "Snack bag",
+        "Chargers",
+        "Laundry bag",
+        "Refillable bottles",
+        "Books & games",
+        "Power bank",
+        "Spare bags",
+        "Headphones"
+      ]
+    },
+    "Personal Care": {
+      "perTraveler": [
+        "Toothbrush"
+      ],
+      "assignOnce": [
+        "Medication kit",
+        "Toiletries",
+        "Sunscreen",
+        "Wipes",
+        "First aid kit"
+      ]
+    }
   },
-  "defaultCategory": "Accessories",
-  "accessories": [
-    "Travel documents",
-    "Snack bag",
-    "Medication kit",
-    "Chargers",
-    "Toiletries",
-    "Sunscreen",
-    "Wipes",
-    "Laundry bag",
-    "Refillable bottles",
-    "First aid kit",
-    "Books & games",
-    "Power bank",
-    "Spare bags",
-    "Headphones"
-  ],
   "reservedHeaders": [
     "Extra",
     "Extras",
