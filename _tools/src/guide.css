@@ -13,8 +13,8 @@ h1,h2,h3,h4 { color:var(--ink); font:550 29px/1.17 var(--display) }
 h3 { font-size:27px }
 h4 { font-size:24px }
 p+p { margin-top:.65em }
-a,.text-link,.toolbar button { color:var(--sea); text-decoration:underline; text-underline-offset:.24em; text-decoration-color:#9cb7bf; text-decoration-thickness:1px }
-a:hover,.text-link:hover,.toolbar button:hover,.icon-button:hover,.disclose:hover .headline { color:var(--clay); text-decoration-color:currentColor }
+a,.text-link { color:var(--sea); text-decoration:underline; text-underline-offset:.24em; text-decoration-color:#9cb7bf; text-decoration-thickness:1px }
+a:hover,.text-link:hover,.icon-button:hover,.disclose:hover .headline { color:var(--clay); text-decoration-color:currentColor }
 /* Link by th studio, Flaticon #2990159. Local copy, credited in the shared footer. */
 .offsite {
   display:inline-block; width:.86em; height:.86em; flex:none; margin-inline-start:.32em;
@@ -49,16 +49,23 @@ button,.toolbar a { min-height:44px }
 main>*:not(.filters),footer,.catalog { width:min(var(--column),100% - 2 * var(--gutter)); margin-inline:auto }
 .filters {
   position:sticky; top:0; z-index:4; background:var(--gradient); box-shadow:0 2px 3px #22334412;
-  display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center;
+  /* Equal side columns keep the day tabs centered for every account and tool set. */
+  --side:364px; display:grid; align-items:center;
+  grid-template-columns:minmax(var(--side),1fr) minmax(0,max-content) minmax(var(--side),1fr);
   min-height:var(--nav); padding-inline:clamp(12px,2.3vw,48px);
 }
-.tab-strip { display:flex; min-width:0; overflow-x:auto; height:var(--nav); scrollbar-width:thin; scrollbar-color:#ffffff77 transparent }
-.tab-strip button { flex:none; color:white; font-size:13px; font-weight:600; min-width:120px; padding-inline:22px; letter-spacing:.1em; text-transform:uppercase; border-bottom:2px solid transparent }
+.tab-strip {
+  grid-column:2;
+  display:flex; justify-content:safe center; min-width:0; overflow-x:auto; height:var(--nav);
+  scrollbar-width:thin; scrollbar-color:#ffffff77 transparent;
+}
+.tab-strip button { flex:0 1 120px; color:white; font-size:13px; font-weight:600; min-width:max-content; padding-inline:14px; letter-spacing:.1em; text-transform:uppercase; border-bottom:2px solid transparent }
 .tab-strip button:hover,.tab-strip button[aria-pressed=true] { background:#ffffff12; border-color:#f8bc88 }
-.toolbar,.references,.day-actions { display:flex; flex-wrap:wrap; gap:0 24px; align-items:center; font-size:15px }
-.count { grid-column:2; color:#fff; font-size:13px; white-space:nowrap; margin-left:14px; font-variant-numeric:tabular-nums }
-.trip-tools { grid-column:3; display:flex; align-items:center; justify-self:end; color:white }
-.tab-strip:not([hidden])~.trip-tools::before { content:""; width:1px; height:20px; margin:0 12px 0 20px; background:#ffffff5c }
+.references,.day-actions { display:flex; flex-wrap:wrap; gap:0 24px; align-items:center; font-size:15px }
+.trip-actions { grid-column:3; display:flex; align-items:center; justify-content:flex-end }
+.count { color:#fff; font-size:13px; white-space:nowrap; font-variant-numeric:tabular-nums }
+.trip-tools { display:flex; align-items:center; color:white }
+.count:not([hidden])+.trip-tools::before { content:""; width:1px; height:20px; margin:0 12px 0 20px; background:#ffffff5c }
 .trip-tools>a,.trip-tools>button {
   display:inline-flex; align-items:center; justify-content:center; color:white;
   min-width:44px; min-height:44px; border-radius:4px; text-decoration:none;
@@ -67,8 +74,10 @@ main>*:not(.filters),footer,.catalog { width:min(var(--column),100% - 2 * var(--
 .trip-tools .offsite { width:.76em; height:.76em }
 .trip-tools .glyph { width:20px; height:20px }
 .trip-tools>:is(a,button):is(:hover,:focus-visible) { color:white; background:#ffffff1c }
-.toolbar { justify-content:center; min-height:54px; padding:5px 0; border-bottom:1px solid var(--edge) }
-.toolbar a,.references a,.day-actions a { display:inline-flex; align-items:center; min-height:44px }
+.toolbar { display:flex; align-items:center; gap:clamp(14px,1.4vw,26px); font-size:14px; white-space:nowrap }
+.toolbar>* { display:inline-flex; align-items:center; color:white; font-weight:500; text-decoration:none }
+.toolbar>:is(:hover,:focus-visible) { color:white; text-decoration:underline; text-underline-offset:.28em }
+.references a,.day-actions a { display:inline-flex; align-items:center; min-height:44px }
 .journey,.entry,.destination,.resources,.journey-switch { scroll-margin-top:calc(var(--nav) + 6px) }
 .journey { padding:18px 0 12px; border-bottom:1px solid var(--edge) }
 .journey-switch { display:flex; align-items:center; width:100%; text-align:left; gap:18px }
@@ -192,15 +201,14 @@ dialog::backdrop { background:#0c263caf }
 .trip-desc { color:var(--muted); font-size:15px }
 .trip-arrow { font-size:24px; color:var(--sea) }
 .card-photo { aspect-ratio:1.65; border-radius:3px }
-@media(max-width:1050px) {
-  .tab-strip button { min-width:0; padding-inline:14px; font-size:12px; letter-spacing:.075em }
-  .tab-strip:not([hidden])~.trip-tools::before { margin:0 6px 0 12px }
+@media(max-width:1360px) {
+  .tab-strip button { font-size:12px; letter-spacing:.075em }
+  .count:not([hidden])+.trip-tools::before { margin:0 6px 0 12px }
 }
 @media(max-width:960px) {
   :root { --label:124px }
   .day-markers { max-width:180px }
   .day-marker { font-size:11px }
-  .toolbar { column-gap:18px }
 }
 @media(max-width:767px) {
   :root { --label:65px; --gutter:19px; --nav:50px }
@@ -208,8 +216,8 @@ dialog::backdrop { background:#0c263caf }
   .hero h1 { font-size:clamp(42px,10vw,58px) }
   .eyebrow { font-size:10px; letter-spacing:.17em }
   .hero p { font-size:14px }
-  .tab-strip button { min-width:0; font-size:11px; letter-spacing:.065em; padding-inline:11px }
-  .toolbar,.day-actions,.references { gap:0 15px; font-size:14px }
+  .tab-strip button { font-size:11px; letter-spacing:.065em; padding-inline:11px }
+  .day-actions,.references { gap:0 15px; font-size:14px }
   .journey { padding-top:10px }
   .journey-switch { font-size:25px; gap:6px }
   .journey-hint { font-size:10px }
@@ -242,33 +250,135 @@ dialog::backdrop { background:#0c263caf }
   dialog { padding-inline:14px }
   .dialog-head h2 { font-size:26px }
 }
-.print-heading { display:none }
-@media screen and (max-width:720px) {
-  main:has(.tab-strip:not([hidden])) { --nav:90px }
-  .filters { grid-template-columns:minmax(0,1fr) auto; padding-inline:8px; min-height:44px }
-  .tab-strip { grid-area:1 / 1 / 2 / -1; height:46px; justify-content:safe center; border-bottom:1px solid #ffffff30 }
-  .count { grid-area:2 / 1; margin-left:6px }
-  .trip-tools { grid-area:2 / 2 }
-  .tab-strip:not([hidden])~.trip-tools::before { display:none }
+.print-heading,.print-label { display:none }
+@media screen and (max-width:1360px) {
+  .filters { --side:340px; padding-inline:18px }
+  .toolbar { gap:15px }
 }
-@media screen and (max-width:410px) {
-  main>.toolbar:not(.filters) { width:calc(100% - 16px); font-size:clamp(12px,3.6vw,14px); column-gap:clamp(9px,3.7vw,15px) }
+@media screen and (max-width:1199px) {
+  .filters { --side:306px; padding-inline:12px }
+  .toolbar { gap:12px; font-size:13px }
   .trip-tools>[data-action=tripit] { font-size:14px; padding-inline:6px }
+  .count { font-size:12px }
+}
+@media screen and (min-width:1024px) and (max-width:1410px) {
+  .tab-strip button { flex:none; min-width:44px; white-space:nowrap }
+  .tab-strip:has(>button:nth-child(5 of :not([hidden]))) button {
+    padding-inline:clamp(4px,calc(2.2vw - 19px),12px); font-size:clamp(11px,1vw,12px);
+    letter-spacing:.035em
+  }
+}
+@media screen and (max-width:1023px) {
+  main { --nav:44px }
+  main:has(.tab-strip:not([hidden])) { --nav:90px }
+  .filters { grid-template-columns:1fr auto; min-height:44px }
+  .tab-strip { grid-area:1 / 1 / 2 / -1; height:46px; border-bottom:1px solid #ffffff30 }
+  .tab-strip button { flex:none; min-width:44px; padding-inline:14px }
+  .toolbar { grid-column:1; font-size:14px; gap:16px }
+  .trip-actions { grid-column:2 }
+}
+@media screen and (max-width:720px) {
+  .filters { padding-inline:10px }
+  .tab-strip button { padding-inline:10px }
+  .count:not([hidden])+.trip-tools::before { display:none }
+}
+@media screen and (max-width:679px) {
+  main { --nav:88px }
+  main:has(.tab-strip:not([hidden])) { --nav:134px }
+  .filters { grid-template-columns:minmax(0,1fr); padding-inline:12px }
+  .trip-actions { grid-column:1; justify-content:space-between }
+  .count[hidden]+.trip-tools { margin-left:auto }
+  .toolbar { gap:clamp(10px,4vw,22px); font-size:clamp(12px,3.6vw,14px) }
 }
 @media print {
-  .print-heading { display:block; font:600 15pt/1.3 var(--display) }
+  /* Keep paper size automatic. The packing dialog owns its own page layout. */
+  @page travel-guide { margin:9mm 11mm }
+  body:has(> #main):not(:has(dialog.pack-open[open])) {
+    page:travel-guide; overflow:visible; color:#182537; font-size:10pt; line-height:1.25
+  }
+  nav,.toolbar,.day-tools,.day-actions,button,dialog:not(.pack-open),[role=status],
+  .skip,.travel-home,footer,.hero::before,.hero .rule,.hero .cover,#main .image-frame,.offsite { display:none!important }
+  main>*:not(.filters) { width:100% }
+  main a { color:inherit; text-decoration:none }
+  .hero {
+    display:flex; flex-wrap:wrap; gap:2pt 10pt; align-items:baseline;
+    padding:0 0 5pt!important; text-align:left; background:none; text-shadow:none;
+    color:var(--ink); break-inside:avoid; break-after:avoid
+  }
+  .hero h1 { font:600 21pt/1.1 var(--display); color:inherit; margin:0; max-width:none }
+  .hero .eyebrow { display:none }
+  .hero p,.hero .stage { margin:0; font-size:9pt; opacity:1 }
+  .print-heading { display:block; font:650 13pt/1.16 var(--display) }
+  main :is(h2,h3,h4,caption) { break-after:avoid }
+  li,h3 { break-inside:avoid }
+
+  /* A filter can hide a whole date, and selecting one hides just its brief. */
+  .entry[hidden],.entry>.quick { display:block!important }
+  .entry,.entry.expanded,.entry.transition {
+    position:static; margin:0; padding:3.5pt 0; break-inside:avoid;
+    background:none; box-shadow:none; border:0; border-top:.6pt solid #98a9b3
+  }
   .entry>h2 { margin:0 }
-  body { color:#182537; font-size:10pt }
-  nav,.toolbar,.day-tools,.quick,dialog,[role=status],button,.skip,.travel-home,footer>a,footer>.references,.day-actions { display:none!important }
-  .entry[hidden],.panel[hidden],.journey:has(.route-body>*:not([hidden],.journey-foot),.journey-foot>div:not([hidden])),.route-body[hidden] { display:block!important }
-  main>*:not(.filters),footer { width:100% }
-  .entry,.entry.expanded { break-before:page; box-shadow:none; border:0; padding:0; background:white }
-  .wide,.hero { padding:10px 0; text-align:left; min-height:auto; background:none; color:var(--ink); text-shadow:none }
-  .wide h2,.hero h1 { font:500 26pt/1.2 var(--display); color:var(--ink) }
-  .wide::before,.hero::before,.wide .scene,.cover { display:none }
-  .columns { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
-  .charts { grid-template-columns:1fr }
-  .journey-frame,.fact,.night,li,h3 { break-inside:avoid }
-  .table-wrap { overflow:visible }
-  td,th { min-width:0; font-size:8pt; padding:4px }
+  .entry .quick { margin:2pt 0 0; font-size:10pt; font-variant-numeric:tabular-nums }
+  .quick-line { grid-template-columns:5em minmax(0,1fr); break-inside:avoid }
+  .quick-line+.quick-line { margin-top:.8pt }
+  .quick .quick-line dt { font:600 8pt/1.3 "Source Serif 4",serif; letter-spacing:.06em; color:#354e60 }
+  .quick .quick-line dd { display:block }
+  .quick .quick-line .event-brief { display:inline }
+  .brief-label:has(+.print-label) { display:none }
+  .print-label { display:inline }
+  .quick .event-brief+.event-brief { margin-left:.8em }
+  .entry .quick .event-status { font-size:7.5pt; line-height:1.15; letter-spacing:.025em; vertical-align:.06em }
+
+  /* Only warnings and non-agenda travel/stay text need the panel in print.
+     Agenda travel and lodging are already present in the quick rows. */
+  .entry>.panel { display:contents!important }
+  .entry>.panel>:not(.warnings,.notes,.night),
+  .entry>.panel>:is(.notes,.night):has(.event-detail) { display:none }
+  .notices,.warnings {
+    margin:2pt 0 0; padding:1.5pt 5pt; border-left:2pt solid #97512a;
+    font-size:9.5pt; background:none; color:#542e1a
+  }
+  .notices { margin-bottom:6pt }
+  .notices p,.warnings p { break-inside:avoid }
+  .entry :is(.notes,.night) { margin:2pt 0 0; padding:0; border:0; background:none }
+  .entry :is(.notes h3,.night .tag,.night h4) { margin:0 .5em 0 0; font:600 9pt/1.25 "Source Serif 4",serif }
+  .entry :is(.notes h3,.night .tag,.night h4,.lines,.lines p) { display:inline; padding:0; border:0 }
+  .entry .night .lines { font-size:9.5pt; color:inherit }
+  .entry .lines p+p::before { content:" \00b7  " }
+  main p+p { margin-top:.2em }
+
+  /* Only an open journey contributes charts. Keep the route's hidden state. */
+  .journey:has(>.route-body[hidden]),.charts { display:none }
+  .journey { padding:3pt 0 6pt; border:0 }
+  .journey-copy { margin:2pt 0 4pt; padding:0; font-size:11pt; line-height:1.2 }
+  .journey:not([hidden])>.route-body:not([hidden])>.charts {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5pt; align-items:start
+  }
+  .journey .charts>.journey-frame:first-child:nth-last-child(odd) {
+    grid-column:1/-1; display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:9pt; align-items:center
+  }
+  .journey-frame { break-inside:avoid; padding:4pt; background:none; border-radius:0 }
+  .journey .geo-chart { max-height:50mm; max-width:95mm; margin:auto }
+  .chart-legend,.journey-foot { font-size:8.5pt; line-height:1.22; margin:3pt 0 0; color:inherit }
+  .chart-legend ol { columns:2; margin-top:2pt }
+
+  /* Dated guides end with the last day. Comparisons keep their research and tables. */
+  .itinerary:not([hidden])~.resources,.comparisons>.references { display:none }
+  .comparisons,.resources { padding-top:5pt }
+  .comparisons h2,.resources h2 { font-size:16pt }
+  .options { display:block; margin:0 }
+  .destination>h3 { font-size:14pt; margin:6pt 0 3pt }
+  .weather { margin:4pt 0; padding:3pt 0; background:none }
+  .facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5pt 12pt; padding:4pt 0 }
+  .fact { break-inside:avoid; padding-top:3pt }
+  .fact h4 { font-size:12pt; margin-bottom:1pt }
+  .fact p,.fact a,main .references { font-size:9.5pt }
+  main .references { gap:0 9pt }
+  main .references a { display:inline; min-height:0 }
+  .table-wrap { overflow:visible; margin:4pt 0 8pt }
+  .table-wrap table { table-layout:fixed; font-size:8.5pt }
+  .table-wrap caption { font-size:12pt; padding:3pt 0 }
+  .table-wrap tr { break-inside:avoid }
+  .table-wrap :is(td,th) { padding:3pt; min-width:0 }
 }

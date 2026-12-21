@@ -47,7 +47,7 @@ function journey(data) {
   }
   const root=el('section','journey',el('h2','',toggle,
     el('span','print-heading',data.routeName || 'The journey')),panel);
-  expand(true);
+  expand(!charts.length);
   return {root,available:Boolean(data.intro || charts.length || data.routeCaption.length)};
 }
 
@@ -118,7 +118,7 @@ function dayHeader(day, open, send, select, actions) {
       show(el('p','empty','None planned'),!group.items.length)))),
     stayCard,actions,close
   ),{id:'detail-'+day.date,role:'region','aria-labelledby':fold.id});
-  const printed=el('span','print-heading',[label,...day.markers.map(m=>m.text)].join(' · '));
+  const printed=el('span','print-heading',[...new Set([label,day.title,...day.markers.map(m=>m.text)])].filter(Boolean).join(' · '));
   const root=attr(el('article','entry',el('h2','',fold,printed),tools,quick,panel),
     {id:'day-'+day.date,'data-date':day.date});
   function expanded(yes) {

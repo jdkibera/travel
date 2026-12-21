@@ -75,7 +75,12 @@ function eventLabel(e,iso) {
   return [time,e.name].filter(Boolean).join(' · ');
 }
 function eventBrief(e,iso) {
-  return attr(el('span','event-brief',eventBadge(e.status),' ',el('span','',eventLabel(e,iso))),
+  const label=eventLabel(e,iso);
+  const range=iso===e.date && e.start && e.end && e.endDate===iso && e.end!==e.start;
+  const name=e.name.endsWith('…') && e.description && e.description.length<=160?e.description:e.name;
+  const paper=eventLabel({...e,name,start:range?e.start+'–'+e.end:e.start},iso);
+  return attr(el('span','event-brief',eventBadge(e.status),' ',el('span','brief-label',label),
+    paper!==label?el('span','print-label',paper):null),
     {'data-event':e.id});
 }
 function eventDetail(e,iso,tag='li') {

@@ -84,15 +84,16 @@ function guidePage(source,latestPacking) {
     ...(refresh?[['refresh',refresh.trigger]]:[])
   ])),{role:'group','aria-label':'Trip tools'});
   const strip=show(el('div','tab-strip',tabs[0],today,tabs.slice(1)),days.length);
-  const nav=attr(el('nav','filters',strip,count,tripTools),{'aria-label':'Itinerary filters and trip tools'});
   const toolbar=attr(el('div','toolbar',actions([
     ['map',show(button('','Map & Places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
     ['stays',show(button('','Stays & Meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
     ['packing',packing]
   ])),{role:'group','aria-label':'Guide sections'});
+  const nav=attr(el('nav','filters',toolbar,strip,el('div','trip-actions',count,tripTools)),
+    {'aria-label':'Guide sections, itinerary filters and trip tools'});
   const itinerary=show(attr(el('section','itinerary',rows.map(row=>row.root)),
     {'aria-label':'Daily itinerary'}),days.length);
-  const main=attr(el('main','',nav,toolbar,refresh?.panel,route.root,noticeList(data.notices,'notices'),itinerary,
+  const main=attr(el('main','',nav,refresh?.panel,route.root,noticeList(data.notices,'notices'),itinerary,
     compareOptions(data),resources(data)),{id:'main',tabindex:-1});
   const downloads=show(el('div','references',
     button('text-link','Places CSV',()=>downloadPlaces(data.places,'csv')),

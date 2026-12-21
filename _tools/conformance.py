@@ -381,9 +381,9 @@ _PROBE = r"""spec => {
         ['travel-home','cover image-frame','eyebrow','','rule','dates','party','stage']),'hero template');
     check(same(all('body > *').map(e=>e.localName),['a','header','main','footer','dialog','div']),'page template');
     check(text(one('header h1')) === norm(spec.title), 'guide title');
-    const main = one('main'), tree = ['nav.filters','div.toolbar','section.journey',
+    const main = one('main'), tree = ['nav.filters','section.journey',
       'section.notices','section.itinerary','section.comparisons','section.resources'];
-    if(spec.agenda) tree.splice(2,0,'div.event-refresh');
+    if(spec.agenda) tree.splice(1,0,'div.event-refresh');
     check(main.children.length===tree.length && tree.every((s,i)=>main.children[i].matches(s)),
           'main order');
     for (const [name,yes] of Object.entries({notices:spec.notices,itinerary:dated,
@@ -431,9 +431,19 @@ _PROBE = r"""spec => {
     const expected = {today:todayIndex()>=0,map:spec.pins.length,stays:spec.stays.length,
       packing:true,print:true,maps:spec.links.maps,tripit:spec.links.tripit,sheet:spec.links.sheet,...(spec.agenda?{refresh:true}:{}),count:dated};
     const actions = parent => [...parent.children].map(e=>e.dataset.action);
-    check(same(actions(bar),['map','stays','packing']) &&
+    check(bar.parentElement===nav && nav.firstElementChild===bar && nav.contains(tools) &&
+          same(actions(bar),['map','stays','packing']) &&
           same([...bar.children].map(text),['Map & Places','Stays & Meals','Packing List']) &&
-          getComputedStyle(bar).justifyContent==='center', 'guide section labels or alignment');
+          Math.abs([...bar.children].find(shown).getBoundingClientRect().left-bar.getBoundingClientRect().left)<1, 'guide section labels or alignment');
+    if (innerWidth>=1024) {
+      const mid=e=>e.getBoundingClientRect().top+e.getBoundingClientRect().height/2;
+      check(Math.abs(mid(bar)-mid(tools))<1 && (!dated || Math.abs(mid(strip)-mid(tools))<1),'single navigation row');
+    }
+    const tabs=all('button',strip).filter(shown);
+    if (dated && strip.scrollWidth<=strip.clientWidth) {
+      const left=tabs[0].getBoundingClientRect().left, right=tabs.at(-1).getBoundingClientRect().right;
+      check(Math.abs(left+right-2*nav.getBoundingClientRect().x-nav.getBoundingClientRect().width)<3,'tab alignment');
+    }
     check(same(actions(tools),['tripit','maps','sheet','print',...(spec.agenda?['refresh']:[])]) &&
           text(tool('tripit'))==='TripIt' && strip.contains(tool('today')), 'trip tools order');
     for (const [key,name] of Object.entries({maps:'Google Maps',sheet:'Google Sheet',print:'Print',
@@ -457,7 +467,7 @@ _PROBE = r"""spec => {
     selection(0);
     if (spec.journey) {
       present(toggle,true,'journey switch');
-      check(toggle.getAttribute('aria-expanded')==='true','journey default');
+      check(toggle.getAttribute('aria-expanded')==='true','journey open');
       style('journey switch',toggle);
       present(intro,spec.intro,'intro');
     }
@@ -803,20 +813,18 @@ _PROBE = r"""spec => {
   }
   function printMedia() {
     check(matchMedia('print').matches,'print mode');
-    check(!all('nav,.toolbar,.day-tools,.quick,dialog,[role=status],button').some(shown),
-          'print controls');
-    check(entries.every(r=>shown(r) && shown(one('.panel',r)) &&
-          all('.listcol h3',r).every(shown)), 'print missing days');
-    const printedRoute=one('.print-heading',journey);
-    check(!spec.journey || (shown(journey) && shown(printedRoute) &&
-      text(printedRoute)===norm(spec.routeName)),'print missing journey');
+    check(!all('nav,.toolbar,.day-tools,.panel .wide,.panel .columns,.panel .event-detail,dialog,[role=status],button').some(shown),
+          'print controls or expanded details');
+    const maps=spec.journey && !journey.hidden && toggle.getAttribute('aria-expanded')==='true';
+    check(shown(journey)===maps && all('.geo-chart').filter(shown).length===(maps?spec.chartLabels.length:0),
+          'print route visibility');
+    if (maps) check(text(one('.print-heading',journey))===norm(spec.routeName),'route title');
     entries.forEach((row,i)=>{
-      const note=one('.print-heading',row);
-      const mark=spec.rows[i].markers;
-      check(shown(note) && text(note)===norm([text(one('time',row)),...mark].join(' · ')) &&
-        shown(one('.wide h2',row)),'printed date and markers');
+      const head=one('.print-heading',row), info=spec.rows[i];
+      const parts=[...new Set([text(one('time',row)),info.title,...info.markers])].filter(Boolean);
+      check(shown(row) && shown(head) && text(head)===norm(parts.join(' · ')),'printed day header');
+      check(shown(one('.quick',row)) && all('.quick-line',row).every(shown),'print missing summary');
     });
-    check(!spec.intro || shown(intro),'print missing intro');
   }
   let opener, printState;
   function state() {
@@ -828,7 +836,13 @@ _PROBE = r"""spec => {
     try {
       switch(op) {
       case 'initial':
-        await document.fonts.ready; await tick(); overview(); break;
+        await document.fonts.ready; await tick();
+        if (spec.journey && spec.chartLabels.length) {
+          check(toggle.getAttribute('aria-expanded')==='false' && !shown(one('.route-body',journey)),
+                'maps must start closed');
+          toggle.click(); await tick(); await document.fonts.ready;
+        }
+        overview(); break;
       case 'collapsed': collapsed(i); break;
       case 'switch':
         day(i).heading.click(); await tick(); opened(i);
