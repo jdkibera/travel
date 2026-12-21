@@ -1,23 +1,21 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="travel-api" content="https://travel-api.kibera.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; font-src 'self' data:; img-src 'self' https://travel-api.kibera.com data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com; connect-src 'self' https://travel-api.kibera.com https://accounts.google.com/gsi/ https://sheets.googleapis.com; form-action 'self'">
 <title>Kibera Family Travel</title>
-<meta name="referrer" content="no-referrer">
-<link rel="stylesheet" href="/travel/assets/guide-af9cec6ff1287b203a0e.css">
-<script defer src="/travel/assets/guide-26332934f07d170cd96e.js"></script>
+<link rel="stylesheet" href="/travel/assets/travel-c792b41dbbdca63871dc.css">
+<script defer src="/travel/assets/travel-46a72db86baa1b851588.js"></script>
 <body class="locked">
-<main>
-<small>KIBERA FAMILY</small>
-<h1>Travel <i>Guides</i></h1>
-<form inert>
-<input type="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required>
-<button aria-label="Unlock travel guides"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
-</form>
-<p role="status"></p>
-<noscript>Enable JavaScript to unlock the guides.</noscript>
+<main class="access-gate">
+  <small>KIBERA FAMILY</small>
+  <h1>Travel <i>Guides</i></h1>
+  <div id="google-button"></div>
+  <p role="status">Checking access…</p>
+  <noscript>Turn on JavaScript to sign in.</noscript>
 </main>
-<script id="sealed" type="application/json"></script>
 </body>
 </html>
