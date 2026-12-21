@@ -77,7 +77,7 @@ def _expected(slug, trip, registry):
         for name in dict.fromkeys(name for d in days for name in d[kind]):
             filters.append(dict(label=name, dates=[d["date"] for d in days if name in d[kind]]))
     filters.append(dict(label="", dates=[d["date"] for d in days if d["transport"]]))
-    return dict(path="/travel/" + slug + "/", labels=labels, rows=rows, filters=filters,
+    spec=dict(path="/travel/" + slug + "/", labels=labels, rows=rows, filters=filters,
                 facts=trip.get('packingFacts',{}),packing=trip['packing'], title=trip["title"], intro=trip["intro"], links=trip["links"],
                 routeName=trip['routeName'] or 'The journey',
                 chartLabels=[c['title'] for c in trip['charts'] if not c['option']],
@@ -93,6 +93,50 @@ def _expected(slug, trip, registry):
                 resources=bool(trip["resources"] or trip["tables"]),
                 places=places, pins=list(range(len(places))),
                 stays=[r["name"] for k in ("lodging", "meals") for r in trip[k]])
+    return agenda_spec(spec,trip) if 'agenda' in trip else spec
+
+
+def agenda_spec(spec,trip):
+    from urllib.parse import quote
+    from events import span
+    def order(e):
+        return (e['status']=='Maybe', e['date'] or '9999',e['start'] or '24',e['status'])
+    places=[]
+    for e in sorted(trip['agenda'],key=order):
+        refs=trip['eventLinks'].get(e['id'],[])
+        urls={}
+        def add(title,url):
+            if url and url not in urls:urls[url]=dict(text=title,url=url)
+        add(next((r['text'] for r in refs if r['url']==e['url']),'Details'),e['url'])
+        for r in refs:add(r['text'],r['url'])
+        add('Image',e['image'])
+        if e['lat']!=None or e['address']:
+            where=', '.join(filter(None,[e['address'],e['town'],e['country']]))
+            if e['lat']!=None:where=','.join(str(v if int(v)!=v else int(v)) for v in (e['lat'],e['lon']))
+            if not any(u.startswith(('https://www.google.com/maps','https://google.com/maps')) for u in urls):
+                add('Google Maps','https://www.google.com/maps/search/?api=1&query='+quote(where,safe="~()*!.'-"))
+        add(e['source'],e['sourceUrl'])
+        places.append(dict(id=e['id'],name=e['name'],category=e['kind'],kind=e['kind'],region=e['region'],
+                           date=e['date'],dates=span(e),status=e['status'],type=e['type'],lat=e['lat'],lon=e['lon'],
+                           links=list(urls.values())))
+    spec.update(agenda=True,places=places,pins=list(range(len(places))),
+                stays=[p['name'] for p in places if p['type']=='Lodging' or
+                       (p['type']=='Activity' and p['kind'].lower() in ('eat','meal'))])
+    travel=[]
+    for d in spec['rows']:
+        d['pins']=[i for i,p in enumerate(places) if not p['date'] or d['date'] in p['dates']]
+        plan=[places[i] for i in d['pins'] if places[i]['status']!='Maybe']
+        d['agenda']={e['id']:e['status'] for e in plan}
+        d['groups']=[[] for _ in spec['labels']]
+        for e in plan:
+            if e['type']=='Transportation' and d['date'] not in travel:travel.append(d['date'])
+            if e['type']!='Activity':continue
+            label='Eat' if e['kind']=='Meal' else e['kind']
+            idx=next((i for i,v in enumerate(spec['labels']) if label.lower()==v.lower()),0)
+            d['groups'][idx].append(e['name'])
+    spec['filters'][-1]['dates']=travel
+    return spec
+
 
 
 def _local_file(root, url, origin):
@@ -241,9 +285,18 @@ _PROBE = r"""spec => {
     present(panel,false,'panel');
     check(same([...panel.children].map(e=>e.className),
         ['wide','notes','warnings','columns','night','day-actions','fold text-link']), 'panel order');
-    const terms = all('dt',quick);
+    const terms = all('.quick-line:not(.commitments) dt',quick);
     headings(terms);
-    check(same(all('dd',quick).map(text),data.shortcuts.map(norm)),'shortlist content or order');
+    if(spec.agenda) {
+      for(const node of [panel,quick]) {
+        const displayed=all('[data-event]',node);
+        check(displayed.length===Object.keys(data.agenda).length &&
+          new Set(displayed.map(e=>e.dataset.event)).size===displayed.length &&
+          displayed.every(e=>data.agenda[e.dataset.event]===one('.event-status',e).dataset.status &&
+            text(one('.event-status',e))===data.agenda[e.dataset.event] && data.agenda[e.dataset.event]!=='Maybe'),
+          'committed events and badges');
+      }
+    } else check(same(all('dd',quick).map(text),data.shortcuts.map(norm)),'shortlist content or order');
     for (const term of terms) { present(term,true,'quick label'); style('quick',term) }
     headings(all('.listcol h3',panel));
     check(all('button[data-fold]',row).length === 1 && all('[data-row]',row).length === 1,
@@ -280,6 +333,7 @@ _PROBE = r"""spec => {
     check(text(one('header h1')) === norm(spec.title), 'guide title');
     const main = one('main'), tree = ['nav.filters','div.toolbar','section.journey',
       'section.notices','section.itinerary','section.comparisons','section.resources'];
+    if(spec.agenda) tree.splice(2,0,'div.event-refresh');
     check(main.children.length===tree.length && tree.every((s,i)=>main.children[i].matches(s)),
           'main order');
     for (const [name,yes] of Object.entries({notices:spec.notices,itinerary:dated,
@@ -323,7 +377,7 @@ _PROBE = r"""spec => {
       if (f.label) check(text(e)===norm(f.label),'filter order');
     });
     const expected = {today:todayIndex()>=0,map:spec.pins.length,stays:spec.stays.length,
-      packing:true,print:true,maps:spec.links.maps,tripit:spec.links.tripit,sheet:spec.links.sheet,count:dated};
+      packing:true,print:true,maps:spec.links.maps,tripit:spec.links.tripit,sheet:spec.links.sheet,...(spec.agenda?{refresh:true}:{}),count:dated};
     check(same([...bar.children].map(e=>e.dataset.action),Object.keys(expected)), 'toolbar order');
     for (const [name,yes] of Object.entries(expected)) {
       const e=tool(name);
@@ -403,8 +457,9 @@ _PROBE = r"""spec => {
     present(sheet,data.sheet,'Sheet row');
     check(data.sheet ? sheet.getAttribute('href')===data.sheet : !sheet.hasAttribute('href'),
           'Sheet row target');
-    const map = one('button',actions);
-    present(map,data.pins.length,'day map');
+    const map = one(spec.agenda?'button.day-map':'button',actions);
+    present(map,spec.agenda||data.pins.length,'day map');
+    if(spec.agenda) present(one('button.day-stays',actions),true,'day stays');
     const links = all('a',actions).filter(e=>e!==sheet && shown(e));
     check(order([sheet,map,...links,fold]) && links.length===data.resources.length &&
       links.every((e,j)=>{
@@ -455,7 +510,8 @@ _PROBE = r"""spec => {
     check(Number(text(count).match(/\d+/)?.[0])===expected.length,'matched place count');
     present(list,expected.length,'place list');
     check(items.length===expected.length && items.every(shown),'map list length');
-    const plotted = expected.filter(p=>p.point);
+    const hasPoint=p=>p.point ?? (Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    const plotted = expected.filter(hasPoint);
     present(diagram,plotted.length,'relative diagram');
     const labels = all('svg text',diagram).filter(shown).map(e=>Number(text(e)));
     check(labels.length===plotted.length && new Set(labels).size===labels.length &&
@@ -467,7 +523,7 @@ _PROBE = r"""spec => {
       const name = one('h3',item);
       const targets = all('a[href]',item).filter(shown).map(e=>e.getAttribute('href'));
       const found = remaining.findIndex(p=>norm(p.name)===text(name) &&
-        p.point===labels.includes(index+1) && p.links.every(url=>targets.includes(url)));
+        hasPoint(p)===labels.includes(index+1) && p.links.every(ref=>targets.includes(ref.url||ref)));
       check(shown(name) && found>=0,'map place, link or coordinate membership');
       remaining.splice(found,1);
     });
@@ -498,6 +554,96 @@ _PROBE = r"""spec => {
       mapResults(pane,places);
     }
   }
+  function eventResults(pane,expected,isMap) {
+    const items=all('.event-entry',pane);
+    check(items.length===expected.length && items.every(shown) &&
+      Number(text(one('.result-count',pane)).match(/^\d+/)?.[0])===expected.length,'event inventory');
+    const sections=all('.event-group',pane);
+    const groups=[['Booked & Planned',expected.filter(p=>p.status!=='Maybe')],
+                  ['Maybe',expected.filter(p=>p.status==='Maybe')]].filter(([,list])=>list.length);
+    check(groups.length===sections.length && groups.every(([title,list],i)=>
+      text(one('h3',sections[i]))===title && shown(one('h3',sections[i])) &&
+      same(all('.event-entry',sections[i]).map(e=>e.dataset.event),list.map(p=>String(p.id)))),
+      'event sections and order');
+    items.forEach((item,i)=>{
+      const p=expected[i],badge=one('.event-status',item),dates=one('.event-dates',item);
+      check(item.dataset.event===String(p.id) && text(one('h4',item))===norm(p.name) &&
+        text(one('.event-number',item))===String(i+1),'event name and position');
+      check(shown(badge) && badge.dataset.status===p.status && text(badge)===p.status,'event badge');
+      check(shown(dates) && text(dates) && (!p.dates || same(all('a[href]',dates).map(a=>a.getAttribute('href')),
+        p.dates.filter(d=>spec.rows.some(r=>r.date===d)).map(d=>'#day-'+d))),'event dates');
+      const links=all('.references a[href]',item);
+      check(links.length===p.links.length && links.every((a,j)=>shown(a) &&
+        a.getAttribute('href')===(p.links[j].url||p.links[j]) &&
+        (!p.links[j].text || text(a)===norm(p.links[j].text))),'event links');
+    });
+    if(!isMap) return;
+    const diagram=one('.diagram',pane);
+    const indices=expected.flatMap((p,i)=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)?[i+1]:[]);
+    present(diagram,indices.length,'event diagram');
+    if(!indices.length) return;
+    const atlas=one('.event-atlas',diagram);
+    check(shown(atlas) && same(all('.atlas-legend span',atlas).filter(shown).map(text),
+      ['Booked','Planned','Maybe']),'map legend');
+    check(shown(one('a[href="https://www.openstreetmap.org/copyright"]',atlas)),'map credit');
+    const pins=all('.atlas-pin',atlas);
+    const numbers=pins.flatMap(b=>b.dataset.indices.split(',').map(Number));
+    check(same(numbers.sort((a,b)=>a-b),indices),'numbered map coverage');
+    for(const pin of pins) {
+      const ids=pin.dataset.indices.split(',').map(Number);
+      check(shown(pin) && label(pin) && (ids.length===1?
+        text(one('b',pin))===String(ids[0]) && pin.classList.contains(expected[ids[0]-1].status.toLowerCase()):
+        pin.classList.contains('cluster') && text(one('b',pin))==='×'+ids.length),'map pin or cluster');
+    }
+  }
+  async function eventFilters(pane,places,whole,isMap,limited) {
+    const verify=list=>eventResults(pane,list,isMap);
+    verify(places);
+    const search=one('input[type=search]',pane);
+    present(search,true,'event search');
+    const change=async (node,value,expected)=>{
+      node.value=value;
+      node.dispatchEvent(new Event(node===search?'input':'change',{bubbles:true}));
+      await tick();
+      verify(expected);
+    };
+    await change(search,'zzzzzzzzzzzzzzzzzzzzzzzz',[]);
+    await change(search,'',places);
+    for(const field of ['Region','Category','Status']) {
+      const node=one('select[aria-label="'+field+'"]',pane),key=field.toLowerCase();
+      const values=[...new Set(places.map(p=>p[key]).filter(Boolean))];
+      present(node,values.length>1,'event selector');
+      if(values.length<2) continue;
+      check(same([...node.options].map(o=>o.value),['',...values]),'event choices');
+      await change(node,values[0],places.filter(p=>p[key]===values[0]));
+      await change(node,'',places);
+    }
+    const scope=one('.event-scope',pane);
+    present(scope,limited,'day scope');
+    if(limited) {
+      scope.click(); await tick(); verify(whole);
+      scope.click(); await tick(); verify(places);
+    }
+    if(!isMap) return;
+    const pins=all('.atlas-pin',pane);
+    for(const pin of pins.filter(p=>p.matches('.cluster'))) {
+      pin.click();
+      const menu=one('.atlas-menu',pane),choices=all('.atlas-choice',menu);
+      const ids=pin.dataset.indices.split(',').map(Number);
+      check(shown(menu) && choices.length===ids.length && choices.every((choice,i)=>{
+        const p=places[ids[i]-1];
+        return shown(choice) && text(one('b',choice))===String(ids[i]) &&
+          text(one('span',choice))===norm(p.name) && text(one('small',choice))===p.status;
+      }),'overlapping map places');
+      one('button[aria-label="Close nearby places"]',menu).click();
+    }
+    if(pins.length) {
+      const pin=pins[0], first=Number(pin.dataset.indices.split(',')[0]);
+      pin.click();
+      if(pin.matches('.cluster')) all('.atlas-choice',pane)[0].click();
+      check(document.activeElement===all('.event-entry',pane)[first-1],'map selection');
+    }
+  }
   async function openDialog(button, items, isMap) {
     button.focus(); button.click(); await tick();
     check(dialog.open && dialog.matches(':modal') && shown(dialog),'dialog open');
@@ -508,7 +654,16 @@ _PROBE = r"""spec => {
           document.getElementById(dialog.getAttribute('aria-labelledby')), 'dialog label');
     const map=one('.map-pane',dialog), stay=one('.stay-pane',dialog);
     present(map,isMap,'map pane'); present(stay,!isMap,'stays pane');
-    if (isMap) await mapFilters(map,items);
+    if(spec.agenda) {
+      const limited=!!button.closest('.day-actions');
+      const whole=isMap?spec.places:spec.places.filter(p=>p.type==='Lodging' ||
+        (p.type==='Activity' && ['meal','eat'].includes(p.kind.toLowerCase())));
+      if(!isMap) check(same(whole.map(p=>p.name),spec.stays),'stays inventory');
+      const places=limited?whole.filter(p=>items.includes(spec.places.indexOf(p))):whole;
+      await eventFilters(isMap?map:stay,places,whole,isMap,limited);
+      dialog.scrollTop=0;
+      close.focus({preventScroll:true});
+    } else if (isMap) await mapFilters(map,items);
     else {
       const facts=all('article.fact',stay).filter(shown);
       check(facts.length===items.length && facts.every((e,i)=>text(e).includes(norm(items[i]))),
@@ -599,10 +754,11 @@ _PROBE = r"""spec => {
       }
       case 'filters': await filtersTest(); break;
       case 'map':
-        opener=i<0 ? tool('map') : one('button',day(i).actions);
+        opener=i<0 ? tool('map') : all('button',day(i).actions).find(b=>/map/i.test(label(b)));
         await openDialog(opener,i<0 ? spec.pins : spec.rows[i].pins,true); break;
       case 'stays':
-        opener=tool('stays'); await openDialog(opener,spec.stays,false); break;
+        opener=i<0 ? tool('stays') : all('button',day(i).actions).find(b=>/stay|meal/i.test(label(b)));
+        await openDialog(opener,i<0 ? spec.stays : spec.rows[i].pins,false); break;
       case 'trap':
         // From the last control Chrome can move to browser chrome. Body
         // represents that transition, never allow another page control.
@@ -862,6 +1018,11 @@ def _screen(page, spec, styles, stats):
             test("open", i)
             if rows[i]["pins"]:
                 _dialog(page, test, "map", i)
+                if spec.get("agenda") and any(
+                        rows_place.get("type") == "Lodging" or
+                        (rows_place.get("kind") or rows_place["category"]) in ("Meal", "Eat", "Hotel")
+                        for rows_place in (spec["places"][j] for j in rows[i]["pins"])):
+                    _dialog(page, test, "stays", i)
             test("close", i)
             stats["day_checks"] += 1
     for role, signature in test("styles").items():
@@ -900,6 +1061,17 @@ def _session(browser, root, origin, local, specs, password, widths, stats, stage
     def serve(route):
         request = route.request
         url = request.url
+        # Intercept the exact public raster format locally. Never send tile
+        # coordinates, page paths or credentials to a third party during QA.
+        tile = re.fullmatch(r"https://tile\.openstreetmap\.org/([0-9]{1,2})/([0-9]{1,6})/([0-9]{1,6})\.png", url)
+        if tile and request.method == "GET" and request.resource_type == "image":
+            z, x, y = map(int, tile.groups())
+            base = urlsplit(origin)
+            if (z <= 19 and x < 2**z and y < 2**z and
+                    request.headers.get("referer") == f"{base.scheme}://{base.netloc}/"):
+                from base64 import b64decode
+                return route.fulfill(content_type="image/png", body=b64decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
         if request.method != "GET" or not url.startswith(origin):
             errors.add("blocked request")
             return route.abort()

@@ -11,12 +11,13 @@ from base64 import b64decode, b64encode
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import schema
 import packing
+import events
 from schema import require, encoded
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS/'src'
-SCRIPT = ('elements', 'geography', 'components', 'dialogs', 'export', 'packing-advice', 'packing-google', 'packing-sync', 'packing', 'guide', 'unlock')
-STYLES = ('fonts', 'guide', 'geography', 'packing', 'lock')
+SCRIPT = ('elements', 'geography', 'atlas', 'events', 'components', 'dialogs', 'export', 'packing-advice', 'packing-google', 'packing-sync', 'packing', 'guide', 'unlock')
+STYLES = ('fonts', 'guide', 'geography', 'packing', 'atlas', 'events', 'lock')
 MARKER = '<script id="sealed" type="application/json">'
 MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 
@@ -24,13 +25,15 @@ MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split()
 # Pinned, inert assets for browsers still holding the previous HTML. Rotate
 # at each bundle release. Only bundles() can supply assets to a new gate.
 CACHED_ASSETS = {
-    "assets/guide-a729ad68c73ff62a5b69.js": "a729ad68c73ff62a5b698a46363c9f1dd74542fa07f31cc26c98032f37b0c807"
+    "assets/guide-98eda2c85b881f032344.css": "98eda2c85b881f032344acd1ec4366a78f89b84f37688c303e9072b44582f6b7",
+    "assets/guide-417d488b7619a77d1756.js": "417d488b7619a77d1756c6f6895384c60e9a7f6d032e1bdbb8fe5928f6149ad5"
 }
 
 
 def bundles():
     reserved = [x.casefold() for x in packing.template()['reservedHeaders']]
     js = ['const packingReserved = '+json.dumps(reserved)+';']
+    js.append('const eventColumns = '+json.dumps(events.COLUMNS)+';')
     for name in SCRIPT:
         code = (SRC/(name+'.js')).read_text()
         if name == 'geography':

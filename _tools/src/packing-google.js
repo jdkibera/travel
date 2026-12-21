@@ -85,12 +85,12 @@ function googleTab(body,id,sheetId,title) {
   return match;
 }
 
-function googleRows(sheet) {
+function googleRows(sheet,minRows=3) {
   if(!Array.isArray(sheet.data) || sheet.data.length!==1) throw Error();
   const grid=googleRecord(sheet.data[0],'startRow','startColumn','rowData');
   const {startRow=0,startColumn=0,rowData}=grid;
   if(startRow!==0 || startColumn!==0 || !Array.isArray(rowData) ||
-     rowData.length<3 || rowData.length>2000) throw Error();
+     rowData.length<minRows || rowData.length>2000) throw Error();
   return rowData.map(row=>{
     const {values=[]}=googleRecord(row,'values');
     if(!Array.isArray(values) || values.length>121) throw Error();
@@ -146,7 +146,7 @@ function packingGoogle(pack,changed) {
   window.addEventListener('storage',e=>{ if(!e.key || e.key===key) reconcile() });
   window.addEventListener('pageshow',reconcile);
   window.addEventListener('pagehide',()=>{grant=null});
-  async function read(signal,select,reading) {
+  async function read(signal,select,reading,parseEvents=null) {
     const ref=/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)\/edit#gid=(\d+)$/.exec(pack.sheet);
     if(!ref || !Number.isSafeInteger(Number(ref[2]))) throw Error();
     const id=ref[1], sheetId=Number(ref[2]);
@@ -202,7 +202,7 @@ function packingGoogle(pack,changed) {
       if(response.status!==200) throw new PackingAccessError('Google Sheets is unavailable. Please try again later.');
       const raw=await response.text();
       current();
-      if(raw.length>1024*1024) throw Error();
+      if(raw.length>(parseEvents?8:1)*1024*1024) throw Error();
       return JSON.parse(raw);
     }
     try {
@@ -214,7 +214,13 @@ function packingGoogle(pack,changed) {
         fields:'spreadsheetId,sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(effectiveValue))))'
       });
       current();
-      const rows=googleRows(googleTab(body,id,sheetId,title));
+      const rows=googleRows(googleTab(body,id,sheetId,title),parseEvents?2:3);
+      if(parseEvents) {
+        const result=parseEvents(rows);
+        current();
+        if(!enabled && select) remember(true);
+        return result;
+      }
       // A live response pins both IDs, so a renamed list is safe. CSV must
       // still match the published title because it carries no authenticated ID.
       if(!rows[0]?.[1]) throw Error();
@@ -226,6 +232,7 @@ function packingGoogle(pack,changed) {
     } catch(error) {
       current();
       if(error instanceof PackingAccessError) throw error;
+      if(parseEvents) throw new PackingAccessError('Couldn’t verify this itinerary tab. Check its headings and values.');
       throw new PackingAccessError('Couldn’t verify this packing tab. Check its headings and checkboxes.');
     }
   }

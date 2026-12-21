@@ -30,6 +30,17 @@ function packingList(data,dismiss,latestPacking) {
       if(existing && existing.input.checked!==existing.item.checked) input.checked=existing.input.checked;
       next.set(key,{input,item});
       try {
+        // The old live import could already have the same item under a revised label.
+        // Prefer that explicit choice once, then use the stable key across refreshes.
+        const prior=data.packingPrevious?.[item.key];
+        if(prior) {
+          const earlier='travel.pack.v1.'+prior;
+          const choice=localStorage.getItem(earlier);
+          if(choice===(item.checked?'10':'01')) {
+            localStorage.setItem(key,choice);
+            localStorage.removeItem(earlier);
+          }
+        }
         const saved=localStorage.getItem(key);
         if (saved!==null) {
           const baseline=item.checked?'1':'0';

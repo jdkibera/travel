@@ -149,7 +149,7 @@ function packingSync(pack,latest,replace) {
     trigger.focus({preventScroll:true});
     status.textContent='Refresh will check the published list. Your Google account permissions are unchanged.';
   });
-  const notice=el('span','','Google asks to read all your spreadsheets. This guide reads only this trip’s packing tab.');
+  const notice=el('span','','Google asks to read all your spreadsheets. This refresh reads only this trip’s packing tab.');
   const published=button('text-link pack-published','Check published list',check);
   const panel=show(attr(el('section','pack-import',status,
     el('div','pack-google',connect,notice,disconnect,published),

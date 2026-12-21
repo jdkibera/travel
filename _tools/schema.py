@@ -292,7 +292,21 @@ def packing_facts(facts, days):
 def trip(t,groups):
     fields(t,'version title browserTitle eyebrow dates party status photo alt intro routeName routeCaption card '
              'places lodging meals options resources tables credits notices links days charts packing'+(' packingKeys' if 'packingKeys' in t else '')
-             +(' packingFacts' if 'packingFacts' in t else ''))
+             +(' packingPrevious' if 'packingPrevious' in t else '')+(' packingFacts' if 'packingFacts' in t else '')+(' agenda eventLinks' if 'agenda' in t else ''))
+    if 'agenda' in t:
+        import events
+        events.validate(t['agenda'],t['days'],t['eventLinks'])
+        book,tab=sheet_ref(t['links']['sheet'])
+        other,packing_tab=sheet_ref(t['packing']['sheet'])
+        require(book==other and tab!=packing_tab,'Use distinct itinerary and packing tabs in one trip workbook')
+    if 'packingPrevious' in t:
+        prior=t['packingPrevious']
+        active=t.get('packingKeys',{})
+        require(type(prior) is dict and type(active) is dict and set(prior)<=set(active.values())
+                and all(type(v) is str and re.fullmatch('[0-9a-f]{64}',v) for v in prior.values())
+                and len(set(prior.values()))==len(prior)
+                and not set(prior.values()).intersection(set(active)|set(active.values())),
+                'Invalid previous packing identity')
     if 'packingKeys' in t:
         aliases=t['packingKeys']
         require(type(aliases) is dict and len(aliases)<=30000 and all(
@@ -382,7 +396,7 @@ def read_sources(folder):
             raise ValueError('Record failed validation for '+slug+' — '+str(exc)) from exc
     books=[sheet_ref(t['packing']['sheet'])[0] for t in result.values()]
     require(len(set(books))==len(books),'Each trip needs its own packing workbook')
-    main_books={sheet_ref(url)[0] for t in result.values()
+    main_books={sheet_ref(url)[0] for t in result.values() if 'agenda' not in t
                 for url in [t['links']['sheet'], *[day['sheet'] for day in t['days']]] if url}
     require(not main_books.intersection(books),'Packing workbook must be separate from itinerary')
     return result,policy

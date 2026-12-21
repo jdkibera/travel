@@ -16,7 +16,8 @@ function filtersFor(days) {
   return groups;
 }
 
-function guidePage(data,latestPacking) {
+function guidePage(source,latestPacking) {
+  const data=source.agenda?{...source,...agendaView(source,source.agenda)}:source;
   document.title=data.browserTitle;
   const days=data.days;
   const urlRoot=new URL('/travel/'+location.pathname.split('/')[2]+'/',location.origin);
@@ -39,15 +40,17 @@ function guidePage(data,latestPacking) {
   let packingStatus='closed', packingEntry=null;
   const overlay=dialogs(data,onPackingClose,latestPacking);
   const route=journey(data);
-  const rows=days.map((d,i)=>{
-    const pins=data.places.filter(p=>p.dates.includes(d.date));
-    const actions=dayActions(d,pins,e=>overlay.open('map',e.currentTarget,pins));
+  function makeRow(d,i) {
+    const pins=data.places.filter(p=>p.dates.includes(d.date) || (data.agenda && !p.date));
+    const actions=dayActions(d,pins,e=>overlay.open('map',e.currentTarget,pins),
+      e=>overlay.open('stays',e.currentTarget,pins));
     const row=dayHeader(d,()=>select(i===selected?null:i),
       kind=>deliver(kind,d,address(i),notify),select,actions);
     const previous=days[i-1]?.locations ?? [];
     row.root.classList.toggle('transition',d.locations.some(area=>!previous.includes(area)));
     return row;
-  });
+  }
+  const rows=days.map(makeRow);
   let selected=null, filter=0;
   let current=localDayIndex(days,new Date());
   const tabs=groups.map((group,i)=>show(attr(button('',group.label,()=>{
@@ -68,6 +71,7 @@ function guidePage(data,latestPacking) {
   window.addEventListener('pageshow',setToday);
   setInterval(()=>{ if (!document.hidden) setToday(); },60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setToday();});
+  const refresh=data.agenda?itineraryRefresh(source,updateAgenda):null;
   const controls=[
     ['today',today],
     ['map',show(button('','Map & places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
@@ -77,18 +81,41 @@ function guidePage(data,latestPacking) {
     ['maps',outbound('Google Maps',data.links.maps)],
     ['tripit',outbound('TripIt',data.links.tripit)],
     ['sheet',outbound('Google Sheet',data.links.sheet)],
+    ...(refresh?[['refresh',refresh.trigger]]:[]),
     ['count',count]
   ];
   const toolbar=attr(el('div','toolbar',controls.map(([key,node])=>attr(node,{'data-action':key}))),
     {role:'group','aria-label':'Trip tools'});
   const itinerary=show(attr(el('section','itinerary',rows.map(row=>row.root)),
     {'aria-label':'Daily itinerary'}),days.length);
-  const main=attr(el('main','',nav,toolbar,route.root,noticeList(data.notices,'notices'),itinerary,
+  const main=attr(el('main','',nav,toolbar,refresh?.panel,route.root,noticeList(data.notices,'notices'),itinerary,
     compareOptions(data),resources(data)),{id:'main',tabindex:-1});
   const downloads=show(el('div','references',
     button('text-link','Places CSV',()=>downloadPlaces(data.places,'csv')),
     show(button('text-link','Places KML',()=>downloadPlaces(data.places,'kml')),data.places.some(p=>p.lat!==null))
   ),data.places.length);
+  function updateAgenda(next) {
+    if(overlay.host.open) throw new PackingAccessError('Close the open dialog before refreshing.');
+    const old={...data};
+    let rebuilt;
+    try {
+      Object.assign(data,next);
+      rebuilt=next.days.map(makeRow);
+    } catch(error) {
+      Object.assign(data,old);
+      throw error;
+    }
+    days.splice(0,days.length,...next.days);
+    data.days=days;
+    rows.splice(0,rows.length,...rebuilt);
+    itinerary.replaceChildren(...rows.map(row=>row.root));
+    show(tabs.at(-1),days.some(groups.at(-1).match));
+    show(toolbar.querySelector('[data-action=stays]'),data.lodging.length||data.meals.length);
+    show(downloads.lastElementChild,data.places.some(p=>p.lat!==null));
+    applyFilter(tabs[filter].hidden || selected!==null && !groups[filter].match(days[selected])?0:filter);
+    if(selected!==null) rows[selected].expanded(true);
+    setToday();
+  }
   const credits=show(el('details','',el('summary','','Sources & credits'),stack(data.credits)),data.credits.length);
   const iconCredit=link('Link icon by th studio · Flaticon','https://www.flaticon.com/free-icon/link_2990159','icon-credit');
   const footer=el('footer','',downloads,credits,link('Back to top ↑','#top'),iconCredit);

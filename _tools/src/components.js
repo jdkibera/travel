@@ -85,15 +85,24 @@ function dayHeader(day, open, send, select, actions) {
   }));
   const quick=el('dl','quick',day.groups.map(group=>{
     const dd=el('dd');
-    quickList(group).forEach((parts,i)=>{
+    if(day.agenda && group.items.length) {
+      dd.append(...group.items.map(it=>eventBrief(it.event,day.date)));
+    } else quickList(group).forEach((parts,i)=>{
       if (i) dd.append(attr(el('span','sep',' · '),{'aria-hidden':'true'}));
       dd.append(...rich(parts));
     });
     return el('div','quick-line',el('dt','',group.label),dd);
   }));
+  if(day.agenda) {
+    for(const [label,events] of [['Stay',day.nights],['Travel',day.travel]]) if(events.length) {
+      quick.prepend(el('div','quick-line commitments',el('dt','',label),
+        el('dd','',events.map(e=>eventBrief(e,day.date)))));
+    }
+  }
   const close=attr(button('fold text-link','Close '+label+' ↑',()=>select(null)),{'data-fold':''});
   const stay=day.stay;
-  const stayCard=show(el('section','night',
+  const stayCard=day.agenda?show(el('section','night',el('h3','','Stay'),
+    day.nights.map(e=>eventDetail(e,day.date,'div'))),day.nights.length):show(el('section','night',
     el('div','tag',['Overnight',stay.dates].filter(Boolean).join(' · ')),
     field('h4','',rich(stay.name)),stack(stay.lines),sources(stay.links)),
     stay.name.length || stay.dates || stay.lines.length || stay.links.length);
@@ -101,10 +110,11 @@ function dayHeader(day, open, send, select, actions) {
     el('figure','wide',picture(day.photo,day.alt,'scene'),
       el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title),
         field('p','',rich(day.summary)))),
-    section('Travel',stack(day.events),'notes'),noticeList(day.notices,'warnings'),
+    day.agenda?show(el('section','notes',el('h3','','Travel'),
+      day.travel.map(e=>eventDetail(e,day.date,'div'))),day.travel.length):section('Travel',stack(day.events),'notes'),noticeList(day.notices,'warnings'),
     el('div','columns',day.groups.map(group=>el('section','listcol',
       el('h3','',group.label),
-      collection('ul','',group.items,item=>el('li','',rich(item.body))),
+      collection('ul','',group.items,item=>item.event?eventDetail(item.event,day.date):el('li','',rich(item.body))),
       show(el('p','empty','None planned'),!group.items.length)))),
     stayCard,actions,close
   ),{id:'detail-'+day.date,role:'region','aria-labelledby':fold.id});
@@ -121,7 +131,13 @@ function dayHeader(day, open, send, select, actions) {
   return {root,fold,expanded,day};
 }
 
-function dayActions(day, pins, openMap) {
+function dayActions(day, pins, openMap, openStays) {
+  if(day.agenda) {
+    return el('div','day-actions',attr(outbound('Sheet row',day.sheet),{'data-row':''}),
+      el('span','explore-label','What else?'),
+      button('text-link day-map','Map & places',openMap),
+      button('text-link day-stays','Stays & meals',openStays),sources(day.resources));
+  }
   const map=show(button('text-link','Map this day',openMap),pins.length);
   const sheet=attr(outbound('Sheet row',day.sheet),{'data-row':''});
   return show(el('div','day-actions',sheet,map,sources(day.resources)),
