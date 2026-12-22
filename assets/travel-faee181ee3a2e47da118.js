@@ -1,0 +1,3623 @@
+'use strict';
+(()=>{
+const packingReserved = ["extra", "extras", "shared accessories"];
+const eventColumns = {"name": "Event", "status": "Status", "date": "Date", "start": "Start", "type": "Type", "kind": "Category", "endDate": "End date", "end": "End", "zone": "Time zone", "endZone": "End zone", "country": "Country", "region": "Region", "town": "City", "address": "Address", "lat": "Latitude", "lon": "Longitude", "description": "Description", "notes": "Notes", "url": "Link", "image": "Image", "source": "Source", "sourceId": "Source ID", "id": "Event ID", "sourceUrl": "Source link"};
+// Constructors only accept application-owned tags, roles and event handlers.
+// Dynamic strings always enter as text nodes, never as markup.
+function el(tag, cls = '', ...children) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  for (const child of children.flat()) {
+    if (child !== null && child !== undefined) node.append(child);
+  }
+  return node;
+}
+
+function attr(node, values) {
+  for (const [name, value] of Object.entries(values)) node.setAttribute(name, value);
+  return node;
+}
+
+const destinations = new WeakMap();
+function syncLinks(node) {
+  for (const a of node.querySelectorAll('a')) {
+    if (!destinations.has(a)) continue;
+    if (a.closest('[hidden],[inert]')) a.removeAttribute('href');
+    else a.setAttribute('href',destinations.get(a));
+  }
+}
+function show(node, yes) {
+  node.hidden = !yes;
+  node.inert = !yes;
+  syncLinks(node);
+  return node;
+}
+
+function field(tag, cls, value) {
+  return show(el(tag, cls, value), Boolean(value?.length));
+}
+
+function button(cls, content, handler) {
+  const node = el('button', cls, content);
+  node.type = 'button';
+  node.addEventListener('click', event => {
+    if (!node.closest('[inert],[hidden]')) handler(event);
+  });
+  return node;
+}
+
+function link(label, url, cls = '') {
+  const node = el('a', cls, label);
+  if (url) {
+    destinations.set(node,url);
+    node.setAttribute('href', url);
+    if (url.startsWith('https://')) {
+      node.target = '_blank';
+      node.rel = 'noopener noreferrer';
+    }
+  }
+  return show(node, Boolean(url));
+}
+
+// Local matrices keep printed links independent of network and sign-in state.
+// Each print header leaves at least four blank modules around the symbol.
+function qrLink(modules,href,cls,label) {
+  const ns='http://www.w3.org/2000/svg';
+  const size=modules.length+8;
+  const qr=attr(document.createElementNS(ns,'svg'),{viewBox:'4 4 '+(size-8)+' '+(size-8),
+    role:'img','aria-label':label,'shape-rendering':'crispEdges'});
+  const squares=[];
+  modules.forEach((row,y)=>[...row].forEach((bit,x)=>{
+    if(bit==='1') squares.push('M'+(x+4)+' '+(y+4)+'h1v1h-1z');
+  }));
+  qr.append(attr(document.createElementNS(ns,'rect'),{width:size,height:size,fill:'white'}),
+    attr(document.createElementNS(ns,'path'),{d:squares.join(''),fill:'currentColor'}));
+  return link(qr,href,cls);
+}
+
+// Only outbound controls get this mark. Downloads and navigation keep their own symbols.
+function outbound(label, url) {
+  const mark=attr(el('span','offsite'),{'aria-hidden':'true'});
+  return link([label,mark],url);
+}
+
+function rich(parts) {
+  return parts.map(p => typeof p === 'string' ? p : link(p.text, p.url));
+}
+
+function stack(lines, cls = 'lines') {
+  return show(el('div', cls, lines.map(line => el('p', '', rich(line)))), lines.length);
+}
+
+function sources(entries, cls = 'references') {
+  return show(el('div', cls, entries.map(ref => link(ref.text, ref.url))), entries.length);
+}
+
+function collection(tag, cls, data, render) {
+  return show(el(tag, cls, data.map(render)), data.length);
+}
+
+function picture(url, alt, cls, eager = false) {
+  const image = attr(el('img'), {alt, loading: eager ? 'eager' : 'lazy', decoding:'async'});
+  const box = el('div', cls + ' image-frame', image);
+  image.addEventListener('error', () => { show(image,false); });
+  if (url) {
+    const media=new URL(url,location.href);
+    if (media.origin===location.origin && /^[/]travel[/][a-z0-9-]+[/]images[/]/.test(media.pathname)) {
+      image.crossOrigin='use-credentials';
+      image.src=apiOrigin+media.pathname;
+    } else image.src=url;
+  }
+  else show(image,false);
+  return box;
+}
+
+function icon(kind) {
+  const paths = {
+    review:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 7v6m0 3v.3',
+    bookbot:'M12 3v3m-1-3h2M6 6h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3ZM1 11v4m22-4v4M8 11v2m8-2v2M9 16q3 2 6 0',
+    foldedMap:'M2 6 9 3l6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15',
+    workbook:'M7 3h14v18H7v-4M7 3v4M2 7h11v10H2zM5.5 10l4 4m0-4-4 4M13 8h8M13 12h8M13 16h8M17 8v8',
+    print:'M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM18 11h1',
+    refresh:'M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4.1 7M3 14a9.2 9.2 0 0 0 16.9 3',
+    copy:'M8 8h12v13H8z M5 16H3V3h12v2',
+    share:'M12 16V2m-5 5 5-5 5 5M7 11H4v10h16V11h-3',
+    pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+    key:'M12 8a5 5 0 1 1-10 0 5 5 0 1 1 10 0m-1 4 10 10m-5-5 3-3m-6 0 2-2',
+    home:'M2 11 12 2l10 9M5 9v12h14V9M10 21v-7h4v7',
+    ski:'M1 20 9 5l5 8 3-5 6 12zM6 11l4 1 2-2',
+    car:'M3 10 6 5h12l3 5v7H3zM3 10h18M6 13v1m12-1v1M5 17v3m14-3v3',
+    plane:'M2 12 10 9V4q2-5 4 0v5l8 3v2l-8-1-1 5 3 2v1l-4-1-4 1v-1l3-2-1-5-8 1z',
+    train:'M5 3h14v14H5zM5 10h14M7 20l3-3m4 0 3 3M8 14h1m6 0h1',
+    ferry:'M2 12l10-3 10 3-4 7-6-2-6 2zM6 11V5h12v6M12 5V2',
+    travel:'M2 8h19l-5-5M22 16H3l5 5'
+  };
+  const ns = 'http://www.w3.org/2000/svg';
+  const node = attr(document.createElementNS(ns,'svg'),{viewBox:'0 0 24 24',class:'glyph','aria-hidden':'true'});
+  node.append(attr(document.createElementNS(ns,'path'), {d:paths[kind]}));
+  return node;
+}
+
+function article(item) {
+  return el('article','fact', show(picture(item.photo,'','thumb'),item.photo),
+    field('h4','',item.name), stack(item.lines),sources(item.links));
+}
+
+function section(title, content, cls = '') {
+  return show(el('section', cls, el('h3','', title),content), !content.hidden);
+}
+
+function dataTable(table) {
+  const thead = el('thead','',el('tr','',table.head.map(x => attr(el('th','',x),{scope:'col'}))));
+  const tbody = el('tbody','',table.rows.map(row=>el('tr','',row.map(cell=>el('td','',rich(cell))))));
+  return attr(el('div','table-wrap',el('table','',field('caption','',table.name),thead,tbody)),{tabindex:0});
+}
+
+function formatDay(iso) {
+  return new Intl.DateTimeFormat('en-US',{weekday:'short', month:'short', day:'numeric', timeZone:'UTC'}).format(new Date(iso));
+}
+
+function keyOf(iso) {
+  const [,month,day] = iso.split('-').map(Number);
+  return 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')[month-1]+day;
+}
+
+function triggerExternal(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = attr(el('a'),{download:filename,href:url});
+  anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+
+const drawChart = (()=>{
+// Only fixed element names, attributes and classes. All projected geometry is numeric.
+const areaTypes = ["land", "water", "woods", "rocks"];
+const lineTypes = ["grid", "boundaries", "ridges", "rivers", "streams", "beaches",
+  "streets", "highways", "bridges", "leaders", "trails", "ferries",
+  "roads", "shuttles", "walks", "flights"];
+const pointTypes = ["islands", "peaks", "places", "airports", "destinations", "north"];
+const labelTypes = ["region", "water", "place", "street", "note", "distance"];
+
+function number(n) {
+  if (!Number.isFinite(n) || Math.abs(n) > 15000) throw new TypeError("Invalid coordinate");
+  return n;
+}
+
+function vertex([x, y]) {
+  return number(x) + "," + number(y);
+}
+
+function add(parent, tag, role, attributes = {}, text) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  if (role) el.setAttribute("class", "geo-" + role);
+  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+  if (text !== undefined) el.textContent = text;
+  if (parent) parent.append(el);
+  return el;
+}
+
+function path(line) {
+  return "M" + line.map(vertex).join("L");
+}
+
+function dot(parent, role, [x, y], radius) {
+  add(parent, "circle", role, {cx: number(x), cy: number(y), r: radius});
+}
+
+// Offset each arrowhead along its final tangent so the airport stays visible.
+function arrival(parent, line) {
+  const [x, y] = line[line.length - 1];
+  const [a, b] = line[line.length - 2];
+  const [startX, startY] = line[0];
+  const scale = Math.min(1, Math.max(0, (Math.hypot(x - startX, y - startY) - 16) / 20));
+  const angle = Math.atan2(y - b, x - a) * 180 / Math.PI;
+  add(parent, "path", "arrival", {
+    d: "M0 0L-11 -5L-8 0L-11 5Z",
+    transform: "translate(" + vertex([x, y]) + ") rotate(" + angle + ") translate(-10 0) scale(" + scale + ")"
+  });
+}
+
+function drawChart(chart) {
+  const [w, h] = chart.extent;
+  const svg = add(null, "svg", "chart", {
+    viewBox: "0 0 " + number(w) + " " + number(h),
+    role: "img", focusable: "false", "aria-label": chart.title
+  });
+  add(svg, "title", null, {}, chart.title);
+  const names = chart.stops.map((stop, i) => (i + 1) + ". " + stop.name);
+  const stopNames = new Set(chart.stops.map(stop => stop.name));
+  const description = [chart.description, ...names, ...chart.labels.map(l => l.text).filter(t => !stopNames.has(t))]
+    .filter(Boolean).join(" · ");
+  add(svg, "desc", null, {}, description);
+  const art = add(svg, "g", "art", {"aria-hidden": "true"});
+  add(art, "rect", "sea", {width: w, height: h});
+  for (const kind of areaTypes) {
+    const rings = chart.areas[kind];
+    if (rings.length) add(art, "path", kind, {d: rings.map(r => path(r) + "Z").join("")});
+  }
+  for (const kind of lineTypes) {
+    for (const line of chart.lines[kind]) {
+      if (kind === "walks" || kind === "streets") {
+        add(art, "path", kind + "-edge", {d: path(line)});
+      }
+      add(art, "path", kind, {d: path(line)});
+      if (kind === "flights") arrival(art, line);
+    }
+  }
+  for (const turn of chart.turns) {
+    add(art, "path", "arrival", {
+      d: "M0 0L-12 -8L-12 8Z",
+      transform: "translate(" + vertex(turn.at) + ") rotate(" + number(turn.bearing) + ")"
+    });
+  }
+  for (const plane of chart.planes) {
+    add(art, "path", "plane", {
+      d: "M18 0Q16 -2.5 11 -2.5H4L-5 -15H-9L-5 -2.5H-12L-16 -7H-18L-16 0L-18 7H-16L-12 2.5H-5L-9 15H-5L4 2.5H11Q16 2.5 18 0Z",
+      transform: "translate(" + vertex(plane.at) + ") rotate(" + number(plane.bearing) + ")"
+    });
+  }
+  for (const kind of pointTypes) {
+    for (const point of chart.points[kind]) {
+      const transform = "translate(" + vertex(point) + ")";
+      if (kind === "peaks") {
+        add(art, "path", kind, {d: "M0 -10L10 7H-10Z", transform});
+      } else if (kind === "north") {
+        add(art, "path", kind, {d: "M0 -12L-6 10L0 6L6 10Z", transform});
+      } else {
+        if (kind === "destinations") dot(art, "ring", point, 11);
+        dot(art, kind, point, kind === "islands" ? 3 : 7);
+      }
+    }
+  }
+  for (const label of chart.labels) {
+    if (!labelTypes.includes(label.kind)) throw new TypeError("Unknown label");
+    add(art, "text", "label-" + label.kind, {
+      transform: "translate(" + vertex(label.at) + ") rotate(" + number(label.bearing) + ")"
+    }, label.text);
+  }
+  chart.stops.forEach(({at: [x, y]}, i) => {
+    dot(art, "stop", [x, y], 12);
+    add(art, "text", "number", {x, y: y + 4.5}, String(i + 1));
+  });
+  return svg;
+}
+
+return drawChart;
+})();
+// A single Web Mercator view for both street tiles and the offline schematic.
+// Charts have their own projections. Never align them to a guessed extent.
+function eventAtlas(points, onSelect, area) {
+  const root=attr(el('div','event-atlas'),{role:'region','aria-label':'Map of places'});
+  if(!points.length && !area) {
+    root.append(el('p','atlas-empty','No mapped locations in this selection.'));
+    return root;
+  }
+  const colors={Booked:'booked',Planned:'planned',Maybe:'maybe'};
+  const legend=area ? el('span','atlas-area',area.label+' area · No event pins') :
+    el('div','atlas-legend',Object.keys(colors).map(s=>
+      el('span',colors[s],s)));
+  const tiles=attr(el('div','atlas-tiles'),{'aria-hidden':'true'});
+  const pins=el('div','atlas-pins');
+  const layer=el('div','atlas-layer',tiles,pins);
+  const scale=el('span','atlas-scale');
+  const view=attr(el('div','atlas-view',layer),{tabindex:0,role:'group',
+    'aria-label':'Map, north up. Drag or use arrow keys to pan. Use plus and minus to zoom, Home to fit.'});
+  const menu=attr(el('div','atlas-menu'),{role:'group',hidden:''});
+  const mode=attr(el('span','atlas-mode'),{role:'status'});
+  const retry=button('atlas-retry','Retry',()=>{
+    failed=false;
+    root.classList.remove('atlas-unavailable');
+    view.focus({preventScroll:true});
+    render();
+  });
+  const credit=link('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright');
+  credit.referrerPolicy='no-referrer';
+  function control(label,text,action) {
+    return attr(button('',text,action),{'aria-label':label,title:label});
+  }
+  const minus=control('Zoom out','−',()=>zoomBy(-1));
+  const plus=control('Zoom in','+',()=>zoomBy(1));
+  const fit=control(area?'Fit region':'Fit all places',area?'Fit region':'Fit all',()=>frame(locations));
+  root.append(el('div','atlas-bar',legend,el('div','atlas-controls',minus,plus,fit)),
+    el('div','atlas-frame',view,menu),
+    el('div','atlas-foot',el('div','atlas-info',mode,retry,scale),credit));
+
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  // Cut the world in the longest empty longitude interval, including across 180°.
+  const locations=(area?area.points:points).map(p=>{
+    const phi=clamp(p.lat,-85.05112878,85.05112878)*Math.PI/180;
+    return {p,x:(p.lon+180)/360,y:(1-Math.asinh(Math.tan(phi))/Math.PI)/2};
+  });
+  const xs=locations.map(v=>v.x).sort((a,b)=>a-b);
+  let gap=1+xs[0]-xs.at(-1), start=xs[0];
+  for(let i=1;i<xs.length;i++) {
+    if(xs[i]-xs[i-1]>gap) { gap=xs[i]-xs[i-1]; start=xs[i] }
+  }
+  for(const v of locations) if(v.x<start) v.x++;
+  let width,height,cx,cy,zoom,trigger,failed=false,delay,expiry;
+  const world=()=>256*2**zoom;
+  function frame(list) {
+    const x=list.map(v=>v.x), y=list.map(v=>v.y);
+    const left=Math.min(...x),top=Math.min(...y);
+    const dx=Math.max(...x)-left,dy=Math.max(...y)-top;
+    cx=left+dx/2;
+    cy=top+dy/2;
+    // Leave a 22px radius plus 2px clearance at each edge. Labels can
+    // move to the other side of the marker on smaller screens.
+    const size=Math.min(Math.max(1,width-48)/(dx||1e-12),Math.max(1,height-48)/(dy||1e-12));
+    const maxZoom=area?13:list===locations?16:19;
+    zoom=clamp(Math.floor(Math.log2(size/256)),0,maxZoom);
+    render();
+  }
+  function zoomBy(delta,x=width/2,y=height/2) {
+    const size=world();
+    zoom=clamp(zoom+delta,0,19);
+    cx+=(x-width/2)*(1/size-1/world());
+    cy+=(y-height/2)*(1/size-1/world());
+    render();
+  }
+  function dismiss(restore=false) {
+    if(!trigger) return;
+    trigger.setAttribute('aria-expanded','false');
+    menu.hidden=true;
+    menu.replaceChildren();
+    if(restore) trigger.focus({preventScroll:true});
+    trigger=null;
+  }
+  function choose(items,pin) {
+    if(trigger===pin) return dismiss(true);
+    dismiss();
+    trigger=pin;
+    pin.setAttribute('aria-expanded','true');
+    menu.setAttribute('aria-label',items.length+' nearby places');
+    const close=control('Close nearby places','×',()=>dismiss(true));
+    const closer=button('','Zoom here',()=>{
+      view.focus({preventScroll:true});
+      frame(items);
+    });
+    const choices=items.map(({p})=>button('atlas-choice '+colors[p.status],[
+      el('b','',String(p.index)),el('span','',p.name),el('small','',p.status)
+    ],()=>{ dismiss(true); onSelect(p.index) }));
+    menu.replaceChildren(el('div','atlas-menu-head',el('strong','',items.length+' places'),closer,close),
+      el('div','atlas-options',choices));
+    menu.hidden=false;
+    choices[0].focus({preventScroll:true});
+  }
+  menu.addEventListener('keydown',e=>{
+    if(e.key==='Escape') { e.preventDefault(); e.stopPropagation(); dismiss(true); return }
+    const choices=Array.from(menu.querySelectorAll('.atlas-choice'));
+    const i=choices.indexOf(e.target);
+    if(i<0 || !['ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const next=e.key==='Home'?0:e.key==='End'?choices.length-1:
+      (i+(e.key==='ArrowUp'?-1:1)+choices.length)%choices.length;
+    choices[next].focus();
+  });
+  menu.addEventListener('focusout',e=>{
+    if(e.relatedTarget && !menu.contains(e.relatedTarget)) dismiss();
+  });
+
+  function drawPins(left,top) {
+    // Merge again after each centroid shift so even a chain of overlaps has
+    // one reachable button per group. Keep the original order in the picker.
+    const groups=[];
+    for(const loc of locations) {
+      const x=loc.x*world()-left,y=loc.y*world()-top;
+      if(x<0 || x>width || y<0 || y>height) continue;
+      const g={x:clamp(x,22,width-22),y:clamp(y,22,height-22),items:[loc]};
+      let i;
+      while((i=groups.findIndex(b=>Math.abs(b.x-g.x)<46 && Math.abs(b.y-g.y)<46))>=0) {
+        const [other]=groups.splice(i,1);
+        const weight=other.items.length/(other.items.length+g.items.length);
+        g.x+=(other.x-g.x)*weight;
+        g.y+=(other.y-g.y)*weight;
+        g.items.push(...other.items);
+      }
+      groups.push(g);
+    }
+    for(const g of groups) g.items.sort((a,b)=>a.p.index-b.p.index);
+    groups.sort((a,b)=>a.items[0].p.index-b.items[0].p.index);
+    const occupied=groups.map(({x,y})=>[x-22,y-22,x+22,y+22]);
+    pins.replaceChildren(...groups.map(g=>{
+      const {items,x,y}=g,p=items[0].p,n=items.length;
+      const title=n>1?n+' nearby places including '+p.name+'. Choose a place':p.index+'. '+p.name+' · '+p.status;
+      const pin=control(title,el('b','',n>1?'×'+n:String(p.index)),
+        ()=>n>1?choose(items,pin):onSelect(p.index));
+      pin.className='atlas-pin '+(n>1?'cluster':colors[p.status]);
+      pin.dataset.indices=items.map(item=>item.p.index).join(',');
+      if(n>1) pin.setAttribute('aria-expanded','false');
+      pin.style.left=x+'px';
+      pin.style.top=y+'px';
+      g.label=el('span','atlas-name',p.name+(n>1?' +'+(n-1):''));
+      pin.append(g.label);
+      return pin;
+    }));
+    const widths=groups.map(g=>g.label.offsetWidth);
+    groups.forEach(({label,x,y},i)=>{
+      const w=widths[i],center=clamp(x-w/2,5,width-w-5);
+      for(const [a,b] of [[center,y+22],[center,y-44],[x+23,y-11],[x-23-w,y-11]]) {
+        if(a<4 || b<4 || a+w>width-4 || b+22>height-4 ||
+          occupied.some(([l,t,r,d])=>a<r && a+w>l && b<d && b+22>t)) continue;
+        label.style.left=(a-x+22)+'px';
+        label.style.top=(b-y+22)+'px';
+        label.style.visibility='visible';
+        occupied.push([a-3,b-3,a+w+3,b+25]);
+        break;
+      }
+    });
+  }
+
+  const visible=()=>root.isConnected && !!root.closest('dialog[open]') &&
+    !root.closest('[hidden],[inert]') && view.clientWidth && view.clientHeight;
+  function clearTiles() {
+    clearTimeout(delay);
+    clearTimeout(expiry);
+    for(const img of Array.from(tiles.children)) {
+      img.onload=img.onerror=null;
+      img.removeAttribute('src');
+      img.remove();
+    }
+  }
+  function schematic() {
+    clearTiles();
+    failed=true;
+    mode.textContent=area?'Street map unavailable':'Schematic · North up';
+    if(area) root.classList.add('atlas-unavailable');
+    retry.hidden=false;
+  }
+  function streets(left,top) {
+    if(!visible()) return;
+    if(failed || !navigator.onLine) return schematic();
+    const count=2**zoom;
+    const needed=new Map();
+    for(let j=Math.max(0,Math.floor(top/256));j<Math.min(count,Math.ceil((top+height)/256));j++) {
+      for(let i=Math.floor(left/256);i<Math.ceil((left+width)/256);i++) {
+        needed.set(zoom+'/'+i+'/'+j,{i,j});
+      }
+    }
+    const existing=new Map();
+    for(const img of Array.from(tiles.children)) {
+      const key=img.dataset.tile;
+      if(needed.has(key)) existing.set(key,img);
+      else {
+        img.onload=img.onerror=null;
+        img.removeAttribute('src');
+        img.remove();
+      }
+    }
+    function loaded() {
+      if(!visible() || !Array.from(tiles.children).every(img=>img.complete && img.naturalWidth)) return;
+      clearTimeout(expiry);
+      mode.textContent='North up';
+    }
+    expiry=setTimeout(schematic,10000);
+    for(const [key,{i,j}] of needed) {
+      let img=existing.get(key);
+      if(!img) {
+        img=el('img');
+        img.alt='';
+        img.referrerPolicy='origin';
+        img.dataset.tile=key;
+        img.src='https://tile.openstreetmap.org/'+zoom+'/'+((i%count+count)%count)+'/'+j+'.png';
+        tiles.append(img);
+      }
+      img.onload=loaded;
+      img.onerror=schematic;
+      img.style.left=(256*i-left)+'px';
+      img.style.top=(256*j-top)+'px';
+    }
+    if(Array.from(tiles.children).some(img=>img.complete && !img.naturalWidth)) return schematic();
+    loaded();
+  }
+  function render() {
+    if(!visible()) return;
+    dismiss();
+    clearTimeout(delay);
+    clearTimeout(expiry);
+    cy=clamp(cy,0,1);
+    const left=Math.round(cx*world()-width/2),top=Math.round(cy*world()-height/2);
+    layer.style.transform='';
+    layer.style.transformOrigin='';
+    minus.disabled=zoom===0;
+    plus.disabled=zoom===19;
+    const meters=40075016.69/world()/Math.cosh(Math.PI*(1-2*cy));
+    const unit=10**Math.floor(Math.log10(72*meters));
+    const distance=[5,2,1].find(n=>unit*n<=72*meters)*unit;
+    scale.style.width=distance/meters+'px';
+    scale.textContent=distance>=1000?distance/1000+' km':Number(distance.toPrecision(2))+' m';
+    pins.style.backgroundPosition=(-left%64)+'px '+(-top%64)+'px';
+    if(!area) drawPins(left,top);
+    if(failed || !navigator.onLine) return schematic();
+    mode.textContent='Loading streets…';
+    retry.hidden=true;
+    // Drop stale geography immediately. Wait for rapid zoom/resize to settle.
+    for(const img of tiles.children) img.onload=img.onerror=null;
+    tiles.style.visibility='hidden';
+    delay=setTimeout(()=>{
+      streets(left,top);
+      tiles.style.visibility='';
+    },100);
+  }
+  view.addEventListener('keydown',e=>{
+    const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    if(Object.hasOwn(arrows,e.key)) {
+      e.preventDefault();
+      view.focus({preventScroll:true});
+      const [dx,dy]=arrows[e.key];
+      cx+=dx*width*.25/world();
+      cy+=dy*height*.25/world();
+      render();
+    } else if(['+','=','-','Home'].includes(e.key)) {
+      e.preventDefault();
+      view.focus({preventScroll:true});
+      if(e.key==='Home') frame(locations);
+      else zoomBy(e.key==='-'?-1:1);
+    }
+  });
+  view.addEventListener('wheel',e=>{
+    if(!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const box=view.getBoundingClientRect();
+    zoomBy(e.deltaY<0?1:-1,e.clientX-box.left,e.clientY-box.top);
+  },{passive:false});
+  view.addEventListener('dblclick',e=>{
+    if(e.target.closest('button')) return;
+    const box=view.getBoundingClientRect();
+    zoomBy(1,e.clientX-box.left,e.clientY-box.top);
+  });
+
+  // During a gesture, move the existing image. Fetch only the final viewport.
+  const pointers=new Map();
+  let gesture;
+  function position() {
+    const [a,b=a]=pointers.values();
+    const box=view.getBoundingClientRect();
+    return {x:(a.x+b.x)/2-box.left,y:(a.y+b.y)/2-box.top,
+      span:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+  }
+  view.addEventListener('pointerdown',e=>{
+    if(e.button!==0 || pointers.size===2) return;
+    if(!trigger?.contains(e.target)) dismiss();
+    pointers.set(e.pointerId,e);
+    e.target.setPointerCapture(e.pointerId);
+    gesture=position();
+    layer.style.transformOrigin=gesture.x+'px '+gesture.y+'px';
+  });
+  view.addEventListener('pointermove',e=>{
+    if(!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId,e);
+    const {x,y,span}=position(),dx=x-gesture.x,dy=y-gesture.y;
+    if(!gesture.moved && pointers.size===1 && Math.hypot(dx,dy)<5) return;
+    gesture.moved=true;
+    const ratio=clamp(span/gesture.span,.25,4);
+    layer.style.transform='translate('+dx+'px,'+dy+'px) scale('+ratio+')';
+  });
+  view.addEventListener('pointerup',e=>{
+    if(!pointers.has(e.pointerId)) return;
+    const {x,y,span}=position();
+    pointers.clear();
+    if(!gesture.moved) return;
+    const before=world();
+    zoom=clamp(zoom+Math.round(Math.log2(span/gesture.span)),0,19);
+    cx+=(gesture.x-width/2)/before-(x-width/2)/world();
+    cy+=(gesture.y-height/2)/before-(y-height/2)/world();
+    render();
+  });
+  view.addEventListener('pointercancel',()=>{ pointers.clear(); layer.style.transform='' });
+  const resize=new ResizeObserver(()=>{
+    if(!visible()) {
+      pointers.clear();
+      clearTiles();
+      if(!root.isConnected) resize.disconnect();
+      return;
+    }
+    width=view.clientWidth;
+    height=view.clientHeight;
+    frame(locations);
+  });
+  resize.observe(view);
+  return root;
+}
+
+// The published inventory and a live read share one projection. Only the
+// verified workbook and numeric tab ID from the sealed guide can supply rows.
+function eventBadge(status) {
+  return attr(el('span','event-status',status),{'data-status':status});
+}
+function itineraryRows(rows,source) {
+  const fields=Object.keys(eventColumns);
+  const dates=new Set(source.days.map(d=>d.date));
+  if(JSON.stringify(rows[0])!==JSON.stringify(Object.values(eventColumns))) {
+    throw new PackingAccessError('Check the column headings on Itinerary.');
+  }
+  const external=new Map(source.agenda.filter(e=>e.source==='TripIt').map(e=>[e.id,e]));
+  const seen=new Set(), owners=new Set(), events=[];
+  for(const [index,row] of rows.entries()) {
+    if(!index || !row.some(v=>v!=='')) continue;
+    const fail=()=>{ throw new PackingAccessError('Check Itinerary row '+(index+1)+' for invalid or missing values.') };
+    if(row.length>fields.length || row.some(s=>/[<>\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(s))) fail();
+    const e=Object.fromEntries(fields.map((f,i)=>[f,row[i]||'']));
+    e.id ||= 'draft-'+(index+1);
+    e.source ||= 'Sheet';
+    if(!e.name || !e.kind || !/^[a-z][a-z0-9-]{0,63}$/.test(e.id) || seen.has(e.id) ||
+       !['Booked','Planned','Maybe'].includes(e.status) ||
+       !['Activity','Lodging','Transportation'].includes(e.type) ||
+       !['Sheet','Email','Guide','TripIt'].includes(e.source)) fail();
+    seen.add(e.id);
+    if(e.sourceId) {
+      const token=e.source+'|'+e.sourceId;
+      if(owners.has(token)) fail();
+      owners.add(token);
+    }
+    for (const k of ['url','image','sourceUrl']) if(e[k]) {
+      if(!/^https:\/\/[^"\\\s]+$/.test(e[k])) fail();
+      const u=new URL(e[k]);
+      if(u.username||u.password||u.port||u.hostname==='mail.google.com') fail();
+    }
+    for(const k of ['date','endDate']) if(e[k]) {
+      if(/^\d{1,6}$/.test(e[k])) e[k]=new Date(Date.UTC(1899,11,30)+Number(e[k])*86400000).toISOString().slice(0,10);
+      if(!dates.has(e[k])) fail();
+    }
+    for(const k of ['start','end']) if(e[k]) {
+      if(/^(?:0|0?\.\d+)$/.test(e[k])) {
+        const v=Number(e[k])*1440, n=Math.round(v);
+        if(Math.abs(v-n)>.00001 || n>=1440) fail();
+        e[k]=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+      }
+      if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(e[k])) fail();
+    }
+    if((!e.date && (e.status!=='Maybe'||e.endDate||e.start||e.end)) ||
+       (e.endDate && e.endDate<e.date) ||
+       ((e.endDate||e.date)===e.date && (!e.endZone||e.endZone===e.zone) && e.end && e.end<e.start)) fail();
+    if(Boolean(e.lat)!==Boolean(e.lon)) fail();
+    for(const f of ['lat','lon']) {
+      if(e[f]==='') e[f]=null;
+      else {
+        if(!/^-?(?:\d+\.?\d*|\.\d+)$/.test(e[f]) || Math.abs(Number(e[f]))>(f==='lat'?90:180)) fail();
+        e[f]=Number(e[f]);
+      }
+    }
+    const stored=external.get(e.id);
+    const original=stored&&{...stored,...source.bookingBaseline?.[e.id]};
+    if(original || e.source==='TripIt') {
+      if(original && Object.hasOwn(source.bookingBaseline||{},e.id))Object.assign(e,source.bookingBaseline[e.id]);
+      if(!original || ((original.status==='Booked')!==(e.status==='Booked')) || ['source','sourceId','sourceUrl','type','name','date','start','endDate','end','zone','endZone']
+            .some(k=>e[k]!==original[k]))
+        throw new PackingAccessError('The TripIt details on row '+(index+1)+' need reconciliation.');
+      external.delete(e.id);
+    }
+    events.push({...e,row:index+1});
+  }
+  if(external.size) throw new PackingAccessError('A TripIt reservation is missing from the tab.');
+  if(!events.length) throw new PackingAccessError('No event rows found.');
+  return events;
+}
+
+function eventLabel(e,iso) {
+  const time=iso===e.date?e.start:e.endDate===iso && e.end?'Arrive '+e.end:'';
+  return [time,e.name].filter(Boolean).join(' · ');
+}
+function eventBrief(e,iso) {
+  const label=eventLabel(e,iso);
+  const range=iso===e.date && e.start && e.end && e.endDate===iso && e.end!==e.start;
+  const name=e.name.endsWith('…') && e.description && e.description.length<=160?e.description:e.name;
+  const paper=eventLabel({...e,name,start:range?e.start+'–'+e.end:e.start},iso);
+  return withBooking(attr(el('span','event-brief',eventBadge(e.status),' ',el('span','brief-label',label),
+    paper!==label?el('span','print-label',paper):null),
+    {'data-event':e.id}));
+}
+function eventDetail(e,iso,tag='li') {
+  const ending=e.end && (e.date===iso || e.endDate===iso);
+  const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end,e.endZone!==e.zone?e.endZone:''].filter(Boolean).join(' · '):'';
+  const notes=[e.description===e.name?'':e.description,e.notes].filter(Boolean);
+  return withBooking(attr(el(tag,'event-detail',
+    el('div','event-when',eventBadge(e.status),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?'Arrive '+time:time].filter(Boolean).join(' – '))),
+    el('strong','',e.name),notes.map(line=>el('p','',line)),bookingSources(e.links)),
+    {'data-event':e.id}));
+}
+
+function agendaView(source,rows) {
+  const calendar=source.days.map(d=>d.date);
+  const published=new Map(source.agenda.map(e=>[e.id,e]));
+  const places=rows.map((e,i)=>{
+    const pin=source.bookingPlaces?.[e.id];
+    if(pin)e={...e,lat:pin.lat,lon:pin.lon};
+    const dates=calendar.filter(d=>e.date && d>=e.date && d<=(e.endDate||e.date));
+    const urls=new Map();
+    function add(text,url) { if(url && !urls.has(url)) urls.set(url,{text,url}) }
+    const refs=source.eventLinks[e.id]||[];
+    add(refs.find(r=>r.url===e.url)?.text||'Details',e.url);
+    for(const ref of refs) if(ref.url!==published.get(e.id)?.url) add(ref.text,ref.url);
+    add('Image',e.image);
+    add(e.source,e.sourceUrl);
+    agendaPlace(e,urls,pin);
+    const lines=[e.address||[e.town,e.country].filter(Boolean).join(', '),
+      e.description===e.name?'':e.description,e.notes].filter(Boolean).map(v=>[v]);
+    return {...e,row:e.row||i+2,category:e.kind,dates,lines,links:[...urls.values()]};
+  });
+  const order=e=>(e.status==='Maybe'?'1':'0')+(e.date||'9999')+(e.start||'24')+e.status;
+  places.sort((a,b)=>order(a)<order(b)?-1:order(a)>order(b)?1:0);
+  const lodging=places.filter(e=>e.type==='Lodging');
+  const meals=places.filter(e=>e.type==='Activity' && /^(eat|meal)$/i.test(e.kind));
+  const days=source.days.map(day=>{
+    const date=day.date;
+    const planned=places.filter(e=>e.status!=='Maybe'&&e.dates.includes(date));
+    const transport=planned.filter(e=>e.type==='Transportation');
+    const nights=planned.filter(e=>e.type==='Lodging');
+    const groups=day.groups.map(g=>({label:g.label,items:[],quick:[]}));
+    const name=e=>e.status+' · '+eventLabel(e,date);
+    const detail=e=>[name(e),...[e.description,e.notes].filter(x=>x && x!==e.name).map(x=>' — '+x)];
+    for(const e of planned.filter(p=>p.type==='Activity')) {
+      const kind=e.kind==='Meal'?'Eat':e.kind;
+      const group=groups.find(g=>g.label.toLowerCase()===kind.toLowerCase())||groups[0];
+      group.items.push({id:e.id,body:detail(e),event:e});
+      group.quick.push([name(e)]);
+    }
+    const focus=places.find(e=>e.date===date);
+    const sheet=source.links.sheet && source.links.sheet+(focus?'&range=A'+focus.row:'');
+    const stay={name:[],dates:'',lines:nights.map(detail),links:nights.flatMap(e=>e.links)};
+    return {...day,summary:[],groups,events:transport.map(detail),travel:transport,nights,stay,sheet,
+      transport:!!transport.length,agenda:planned};
+  });
+  return {agenda:rows,places,lodging,meals,days};
+}
+
+function itineraryRefresh(source,apply) {
+  let job;
+  const cancel=()=>{ job?.abort(); job=null; trigger.disabled=false };
+  const google=packingGoogle({sheet:source.links.sheet},()=>{ cancel(); message.textContent='Google preference updated.' });
+  const message=attr(el('span'),{role:'status'});
+  const trigger=attr(button('icon-button refresh-events',icon('refresh'),()=>{
+    google.reconcile();
+    if(google.enabled) read(false);
+    else {
+      message.textContent='Google asks for read access to your spreadsheets. Refresh reads this trip’s Itinerary tab.';
+      show(panel,true); show(connect,true); show(forget,false);
+      connect.focus();
+    }
+  }),{'aria-label':'Refresh itinerary from Google Sheets',title:'Refresh itinerary from Google Sheets','aria-controls':'event-refresh'});
+  const connect=button('text-link','Connect Google Sheets',()=>read(true));
+  const forget=button('text-link','Stop using Google',()=>{
+    cancel(); google.forget(); show(forget,false); show(connect,true);
+    connect.textContent='Connect Google Sheets';
+    message.textContent='Google refresh stopped. This view stays until you reload.';
+  });
+  const close=button('text-link','Done',()=>{cancel(); show(panel,false); trigger.focus()});
+  const panel=show(attr(el('div','event-refresh',message,connect,forget,close),{id:'event-refresh'}),false);
+  async function read(select) {
+    if(job) return;
+    const current=job=new AbortController();
+    show(panel,true); show(connect,false); show(forget,false);
+    trigger.disabled=true;
+    message.textContent='Connecting to Google…';
+    const timer=setTimeout(()=>current.abort(),90000);
+    try {
+      const next=await google.read(current.signal,select,()=>{message.textContent='Reading itinerary…'},
+        rows=>agendaView(source,bookingSchedule(source,itineraryRows(rows,source))));
+      current.signal.throwIfAborted();
+      apply(next);
+      const count=s=>next.agenda.filter(e=>e.status===s).length;
+      message.textContent='Updated from Google Sheets in this tab · '+['Booked','Planned','Maybe'].map(s=>count(s)+' '+s).join(' · ');
+    } catch(error) {
+      if(job===current) message.textContent=(error instanceof PackingAccessError?error.message:
+        'Couldn’t refresh this itinerary.')+' Guide unchanged.';
+    } finally {
+      clearTimeout(timer);
+      if(job===current) {
+        cancel();
+        connect.textContent=google.enabled?'Choose Google account':'Connect Google Sheets';
+        show(connect,true); show(forget,google.enabled);
+      }
+    }
+  }
+  listenInGuide(window,'pagehide',()=>{cancel();show(panel,false)});
+  return {trigger,panel};
+}
+
+function quickList(group) {
+  if (group.quick.length) return group.quick;
+  if (!group.items.length) return [['None planned']];
+  return group.items.map(item=>item.body);
+}
+
+function figure(chart) {
+  const stops = chart.stops.map((s,i)=>el('li','',s.name));
+  const frame=el('figure','journey-frame',drawChart(chart),
+    el('figcaption','chart-legend',el('strong','',chart.title),
+      field('span','',chart.description),field('ol','',stops)));
+  frame.style.setProperty('--chart-ratio',String(chart.extent[0]/chart.extent[1]));
+  return frame;
+}
+
+function noticeList(lines, cls) {
+  return collection('section',cls,lines,r=>el('p','',rich(r)));
+}
+
+function hero(data) {
+  const pack=data.packing;
+  const tripQr=pack?.tripQr ? qrLink(pack.tripQr,new URL('.',pack.href).href,
+    'trip-qr','Scan to open this trip') : null;
+  const split = Math.max(0,data.title.lastIndexOf(' ')+1);
+  const home=link([attr(el('span','','← '),{'aria-hidden':'true'}),'Home'],'/travel/','travel-home');
+  return attr(el('header','hero',home,picture(data.photo,data.alt,'cover',true),
+    field('div','eyebrow',data.eyebrow),
+    el('h1','',data.title.slice(0,split),el('i','',data.title.slice(split))),
+    el('span','rule'),field('p','dates',data.dates),field('p','party',data.party),
+    field('div','stage',data.status),tripQr),{id:'top',tabindex:-1});
+}
+
+// Explicit pairs keep a map and its key together at a print page break.
+// On screen the rows are transparent to the responsive grid.
+function routeCharts(charts) {
+  const rows=[];
+  for (let i=0;i<charts.length;) {
+    const count=i===0 && charts.length%2 ? 1 : 2;
+    rows.push(collection('div','chart-row',charts.slice(i,i+count),figure));
+    i+=count;
+  }
+  return show(el('div','charts',rows),rows.length);
+}
+
+function journey(data) {
+  const charts=data.charts;
+  const hint=el('span','journey-hint');
+  const toggle=attr(button('journey-switch',[
+    el('span','',data.routeName || 'The journey'),hint,el('span','chevron')
+  ],()=>expand(panel.hidden)),{id:'journey-switch','aria-controls':'journey-content'});
+  const end=button('text-link', 'Close route ↑',()=>{
+    expand(false);
+    toggle.focus({preventScroll:true});
+    toggle.scrollIntoView({block:'start'});
+  });
+  const panel=attr(el('div','route-body',field('p','journey-copy',data.intro),
+    routeCharts(charts),
+    el('div','journey-foot',collection('div','',data.routeCaption,t=>el('p','',t)),end)
+  ),{id:'journey-content','aria-labelledby':'journey-switch'});
+  function expand(open) {
+    show(panel,open);
+    toggle.setAttribute('aria-expanded',String(open));
+    hint.textContent=open?'Hide route':'Show route';
+  }
+  const root=el('section','journey',el('h2','',toggle,
+    el('span','print-heading',data.routeName || 'The journey')),panel);
+  expand(!charts.length);
+  return {root,available:Boolean(data.intro || charts.length || data.routeCaption.length)};
+}
+
+function compareOptions(data) {
+  const list = collection('div','options',data.options,(o,i)=>{
+    const figures=o.charts;
+    return attr(el('article','destination',el('h3','',o.name),picture(o.photo,'','scene'),
+      stack(o.lines),stack(o.weather,'weather'),collection('div','charts',figures,figure),
+      collection('div','facts',o.hotels,article),collection('div','facts',o.places,article),
+      sources(o.links)),{id:'option-'+i});
+  });
+  return show(el('section','comparisons',el('h2','','Compare destinations'),
+    collection('div','references',data.options,(o,i)=>link(o.name,'#option-'+i)),list),data.options.length);
+}
+
+function resources(data) {
+  return attr(show(el('section','resources',el('h2','','Trip resources'),
+    collection('div','tables',data.tables,dataTable),
+    collection('div','facts',data.resources,article)
+  ),data.resources.length || data.tables.length),{id:'resources'});
+}
+
+function dayHeader(day, open, send, select, actions) {
+  const label = formatDay(day.date);
+  const markers = collection('span','day-markers',day.markers,m=>
+    el('span','day-marker',icon(m.kind),m.text));
+  const fold=attr(button('disclose',[
+    attr(el('time','',label),{datetime:day.date}),
+    el('span','headline',day.title),markers,el('span','chevron')
+  ],open),{id:'open-'+day.date,'aria-controls':'detail-'+day.date,'aria-expanded':'false'});
+  const tools=el('span','day-tools', (account.manager?['Copy','Share']:['Copy']).map(name=>{
+    const desc=(name==='Share'?'Share trip by email from':'Copy link for')+' '+label;
+    return attr(button('icon-button',icon(name.toLowerCase()),()=>send(name.toLowerCase())),
+      {title:desc,'aria-label':desc});
+  }));
+  const quick=el('dl','quick',day.groups.map(group=>{
+    const dd=el('dd');
+    if(day.agenda && group.items.length) {
+      dd.append(...group.items.map(it=>eventBrief(it.event,day.date)));
+    } else quickList(group).forEach((parts,i)=>{
+      if (i) dd.append(attr(el('span','sep',' · '),{'aria-hidden':'true'}));
+      dd.append(...rich(parts));
+    });
+    return el('div','quick-line',el('dt','',group.label),dd);
+  }));
+  if(day.agenda) {
+    for(const [label,events] of [['Stay',day.nights],['Travel',day.travel]]) if(events.length) {
+      quick.prepend(el('div','quick-line commitments',el('dt','',label),
+        el('dd','',events.map(e=>eventBrief(e,day.date)))));
+    }
+  }
+  const close=attr(button('fold text-link','Close '+label+' ↑',()=>select(null)),{'data-fold':''});
+  const stay=day.stay;
+  const stayCard=day.agenda?show(el('section','night',el('h3','','Stay'),
+    day.nights.map(e=>eventDetail(e,day.date,'div'))),day.nights.length):show(el('section','night',
+    el('div','tag',['Overnight',stay.dates].filter(Boolean).join(' · ')),
+    field('h4','',rich(stay.name)),stack(stay.lines),sources(stay.links)),
+    stay.name.length || stay.dates || stay.lines.length || stay.links.length);
+  const panel=attr(el('div','panel',
+    el('figure','wide',picture(day.photo,day.alt,'scene'),
+      el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title),
+        field('p','',rich(day.summary)))),
+    day.agenda?show(el('section','notes',el('h3','','Travel'),
+      day.travel.map(e=>eventDetail(e,day.date,'div'))),day.travel.length):section('Travel',stack(day.events),'notes'),dayWarnings(day),
+    el('div','columns',day.groups.map(group=>el('section','listcol',
+      el('h3','',group.label),
+      collection('ul','',group.items,item=>item.event?eventDetail(item.event,day.date):el('li','',rich(item.body))),
+      show(el('p','empty','None planned'),!group.items.length)))),
+    stayCard,actions,close
+  ),{id:'detail-'+day.date,role:'region','aria-labelledby':fold.id});
+  const printed=el('span','print-heading',[...new Set([label,day.title,...day.markers.map(m=>m.text)])].filter(Boolean).join(' · '));
+  const root=attr(el('article','entry',el('h2','',fold,printed),tools,quick,panel),
+    {id:'day-'+day.date,'data-date':day.date});
+  function expanded(yes) {
+    root.classList.toggle('expanded',yes);
+    fold.setAttribute('aria-expanded',String(yes));
+    show(panel,yes);
+    show(quick,!yes);
+  }
+  expanded(false);
+  return {root,fold,expanded,day};
+}
+
+function dayActions(day, pins, openMap, openStays) {
+  if(day.agenda) {
+    return el('div','day-actions',attr(outbound('Sheet row',day.sheet),{'data-row':''}),
+      el('span','explore-label','What else?'),
+      button('text-link day-map','Map & places',openMap),
+      button('text-link day-stays','Stays & meals',openStays),sources(day.resources));
+  }
+  const map=show(button('text-link','Map this day',openMap),pins.length);
+  const sheet=attr(outbound('Sheet row',day.sheet),{'data-row':''});
+  return show(el('div','day-actions',sheet,map,sources(day.resources)),
+    pins.length || day.sheet || day.resources.length);
+}
+
+function indexPage(cards) {
+  const cover=el('header','hero index-hero',el('div','eyebrow','Kibera Family'),
+    el('h1','',el('i','','Travel')),el('span','rule'),el('p','','Trip guides and itineraries'));
+  const main=el('main','catalog');
+  for (const [status,title] of [['booked','Booked'],['researching','Researching']]) {
+    const group=cards.filter(c=>c.status===status);
+    const list=collection('div','cards',group,c=>{
+      const url = '/travel/'+c.id+'/';
+      const image=c.photo && !c.photo.startsWith('data:') ? url+c.photo : c.photo;
+      return link([picture(image,c.alt,'card-photo'),el('div','trip-info',
+        el('h3','',c.name),el('div','trip-meta',c.when),el('p','trip-desc',c.description)),
+        attr(el('span','trip-arrow','→'),{'aria-hidden':'true'})],url,'trip-card');
+    });
+    main.append(show(el('section','trip-group',el('h2','',title),list),group.length));
+  }
+  document.body.replaceChildren(cover,main,el('footer','','Kibera Family Travel'));
+}
+
+// Geographic positions are used only for drawing and for scoping the list.
+function atlas(points) {
+  const ns='http://www.w3.org/2000/svg';
+  const svg=attr(document.createElementNS(ns,'svg'),{
+    viewBox:'0 0 500 320',role:'img','aria-label':'Relative locations, north up. Numbers match the list.'
+  });
+  if (!points.length) return svg;
+  const lats=points.map(p=>p.lat), lons=points.map(p=>p.lon);
+  const midLat=(Math.max(...lats)+Math.min(...lats))/2;
+  const midLon=(Math.max(...lons)+Math.min(...lons))/2;
+  const factor=Math.cos(midLat*Math.PI/180);
+  const scale=Math.min(440/(Math.max(...lons)-Math.min(...lons))/factor,
+    260/(Math.max(...lats)-Math.min(...lats)),500000);
+  function mark(tag,attrs,txt='') {
+    const node=attr(document.createElementNS(ns,tag),attrs);
+    node.textContent=txt;
+    svg.append(node);
+  }
+  const taken=[];
+  for(const [i,p] of points.entries()) {
+    const x0=250+(p.lon-midLon)*factor*scale, y0=160-(p.lat-midLat)*scale;
+    let x=x0,y=y0;
+    for(let k=1;k<1200 && (x<14||y<14||x>486||y>306||
+        taken.some(([a,b])=>Math.hypot(a-x,b-y)<24));k++){
+      x=x0+9*Math.sqrt(k)*Math.cos(k*2.4);
+      y=y0+9*Math.sqrt(k)*Math.sin(k*2.4);
+    }
+    taken.push([x,y]);
+    mark('line',{x1:x0,y1:y0,x2:x,y2:y});
+    mark('circle',{cx:x0,cy:y0,r:2});
+    mark('circle',{cx:x,cy:y,r:11});
+    mark('text',{x,y:y+4},String(i+1));
+  }
+  return svg;
+}
+
+function hasPoint(p) {
+  return Number.isFinite(p.lat) && Number.isFinite(p.lon);
+}
+
+// Match the destinations in itinerary order. The same trip-wide groups drive
+// both dialogs even when a category or a particular day has very few results.
+function eventRegions(data,list) {
+  const origin=data.places.find(p=>p.kind==='Air')?.town;
+  const route=[...new Set(data.days.flatMap(d=>d.locations))].filter(name=>name!==origin);
+  const matches=(p,name)=>p.country===name || p.region===name || p.town===name;
+  const stops=data.places.filter(p=>route.some(name=>matches(p,name)));
+  let names=route.filter(name=>stops.some(p=>matches(p,name)));
+  if(!names.length) {
+    const places=data.places.filter(p=>p.type!=='Transportation');
+    names=[...new Set(places.map(p=>p.town||p.region||p.country).filter(n=>n && n!==origin))];
+    if(!names.length && origin) names=[origin];
+  }
+  // Keep itinerary towns separate. A dated activity can be in a nearby
+  // village or have a conflicting town. Use its day's base only when a
+  // pin is within 10 km of a stay in exactly that one destination.
+  const days=new Map(data.days.map(d=>[d.date,d.locations]));
+  const stays=stops.filter(p=>p.type==='Lodging' && names.includes(p.town) && hasPoint(p));
+  const local=new Map();
+  if(new Set(stays.map(s=>s.town)).size>1) {
+    for(const p of list) {
+      const day=days.get(p.date);
+      if(p.type!=='Activity' || !hasPoint(p) || p.town===origin || day?.length!==1 ||
+          day[0]===p.town || names.includes(p.region) || names.includes(p.country)) continue;
+      const near=new Set(stays.filter(s=>s.country===p.country &&
+        Math.hypot(s.lat-p.lat,(s.lon-p.lon)*Math.cos(p.lat*Math.PI/180))*111<=10).map(s=>s.town));
+      if(near.size===1 && near.has(day[0])) local.set(p,day[0]);
+    }
+  }
+  const regions=[];
+  for(const label of names) {
+    const places=list.filter(p=>local.has(p)?local.get(p)===label:
+      matches(p,label) || (p.town && !names.some(n=>matches(p,n)) &&
+      stops.find(s=>s.town===p.town && s.country===p.country && names.includes(s.region))?.region===label));
+    if(places.length) regions.push({label,places});
+  }
+  // Show the departure city after the destinations. Use its airport label
+  // when the overview identifies the city and code as a pair.
+  if(origin && !stops.some(p=>p.town===origin) && !names.includes(origin)) {
+    const places=list.filter(p=>p.town===origin);
+    const chart=data.charts[0];
+    const labels=chart?.labels || [];
+    const city=labels.find(l=>l.text===origin);
+    const airport=({at:[x,y]})=>chart.points.airports.reduce((best,pt)=>
+      Math.hypot(x-pt[0],y-pt[1])<Math.hypot(x-best[0],y-best[1])?pt:best);
+    const code=city && chart.points.airports.length && labels.find(l=>
+      (l.kind==='place' || l.kind==='note') && /^[A-Z]{3}$/.test(l.text) && airport(l)===airport(city));
+    if(places.length) regions.push({label:code?.text||origin,places});
+  }
+  // Keep connections and events without location metadata reachable.
+  regions.push({label:'All regions',places:list});
+  return regions;
+}
+
+// Both directories share navigation, map pins and list numbering. A day
+// shortcut keeps every option on that day visible, including undated ideas.
+function eventDirectory(data,isMap) {
+  const days=new Set(data.days.map(d=>d.date));
+  const noun=isMap?'place':'stay or meal';
+  const id=isMap?'places':'stays';
+  const tabs=attr(el('div','event-regions'),{role:'tablist','aria-label':'Region'});
+  const categories=attr(el('div','event-categories'),{role:'group','aria-label':'Category'});
+  const status=attr(el('select'),{'aria-label':'Status'});
+  status.append(new Option('All statuses',''),...['Booked','Planned','Maybe'].map(s=>new Option(s,s)));
+  const scope=button('text-link event-scope','Show all dates',()=>{
+    const expanded=scope.getAttribute('aria-pressed')==='true';
+    scope.setAttribute('aria-pressed',String(!expanded));
+    scope.textContent=expanded?'Show all dates':'Back to this day';
+    reset(expanded?dayEvents:all);
+  });
+  const count=attr(el('p','result-count'),{'aria-live':'polite'});
+  const diagram=el('div','diagram');
+  const groups=el('div','event-groups');
+  const panel=attr(el('div','event-panel',categories,diagram,
+    el('div','event-summary',count,status),groups),{id:id+'-panel',role:'tabpanel'});
+  const pane=el('section',(isMap?'map-pane':'stay-pane')+' event-directory',scope,tabs,panel);
+  let all,dayEvents,subset=[],category='',rows=[],area;
+  function schedule(p) {
+    const dates=p.dates?.length?p.dates:p.date?[p.date]:[];
+    const stamp=iso=>{
+      const time=[iso===p.date?p.start:'',iso===(p.endDate||p.date)?p.end:''].filter(Boolean).join('–');
+      const label=[formatDay(iso),time].filter(Boolean).join(' · ');
+      return days.has(iso)?link(label,'#day-'+iso):el('span','',label);
+    };
+    return el('div','event-dates',dates.length?dates.map(stamp):'Date open');
+  }
+  function row(p,index) {
+    const meta=[p.region,p.category].filter(Boolean).join(' · ');
+    const entry=attr(el('li','event-entry',
+      el('span','event-number',String(index)),
+      el('article','fact',el('div','event-meta',eventBadge(p.status),el('span','',meta)),
+        el('h4','',p.name),schedule(p),stack(p.lines),sources(p.links))),
+      {tabindex:-1,'data-event':p.id});
+    return withBooking(entry);
+  }
+  function select(index) {
+    const target=rows[index-1];
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'center'});
+  }
+  function refresh() {
+    const hits=subset.filter(p=>(!category || p.category===category) &&
+      (!status.value || p.status===status.value));
+    rows=hits.map((p,i)=>row(p,i+1));
+    const split=hits.findIndex(p=>p.status==='Maybe');
+    const cut=split<0?hits.length:split;
+    groups.replaceChildren();
+    for(const [label,start,end] of [['Booked & Planned',0,cut],['Maybe',cut,hits.length]]) {
+      if(start===end) continue;
+      groups.append(el('section','event-group',el('h3','',label),
+        attr(el('ol','places',rows.slice(start,end)),{start:start+1})));
+    }
+    const total=hits.length;
+    count.textContent=total+' '+(total===1?noun:isMap?'places':'stays & meals');
+    if(!total) groups.append(el('p','event-empty','No matches. Choose another category or status.'));
+    const points=[];
+    hits.forEach((p,i)=>{
+      if(hasPoint(p))
+        points.push({name:p.name,lat:p.lat,lon:p.lon,index:i+1,status:p.status});
+    });
+    if(points.length!==total) count.textContent+=' · '+points.length+' mapped';
+    count.title=points.length===total?'':'Pins use Latitude and Longitude from the Itinerary tab. Nearby events share a marker.';
+    diagram.replaceChildren();
+    const overview=total && !points.length && area?.points.length ? area : null;
+    if(points.length || overview) diagram.append(eventAtlas(points,select,overview));
+    show(diagram,points.length || !!overview);
+    syncLinks(pane);
+  }
+  function chooseRegion(region,tab) {
+    for(const node of tabs.children) {
+      node.tabIndex=node===tab?0:-1;
+      node.setAttribute('aria-selected',String(node===tab));
+    }
+    panel.setAttribute('aria-labelledby',tab.id);
+    subset=region.places;
+    area=region.area;
+    category='';
+    const options=[...new Set(subset.map(p=>p.category).filter(Boolean))].sort();
+    categories.replaceChildren(...['',...options].map(value=>{
+      const item=button('text-link',value||'All',()=>{
+        if(category===value) return;
+        category=value;
+        for(const node of categories.children) node.setAttribute('aria-pressed',String(node===item));
+        refresh();
+      });
+      return attr(item,{'aria-pressed':!value});
+    }));
+    refresh();
+  }
+  function reset(list) {
+    status.value='';
+    // A region can still provide map bounds when this selection has no
+    // coordinates. Never draw or count another event as one of the hits.
+    const eligible=new Set(list);
+    const regions=eventRegions(data,data.places).flatMap((region,i,groups)=>{
+      const isAll=i===groups.length-1;
+      const places=region.places.filter(p=>eligible.has(p));
+      const area=isAll || list===dayEvents ? null :
+        {label:region.label,points:region.places.filter(hasPoint)};
+      return isAll || places.length ? [{label:region.label,places,area}] : [];
+    });
+    const buttons=regions.map((r,i)=>{
+      const tab=button('',r.label,()=>{
+        if(tab.getAttribute('aria-selected')!=='true') chooseRegion(r,tab);
+      });
+      return attr(tab,{role:'tab',id:id+'-region-'+i,'aria-controls':panel.id});
+    });
+    tabs.replaceChildren(...buttons);
+    const first=dayEvents?regions.length-1:0;
+    chooseRegion(regions[first],buttons[first]);
+  }
+  tabs.addEventListener('keydown',e=>{
+    const buttons=[...tabs.children], i=buttons.indexOf(e.target);
+    const next={Home:0,End:buttons.length-1,ArrowRight:(i+1)%buttons.length,
+      ArrowLeft:(i+buttons.length-1)%buttons.length}[e.key];
+    if(!Number.isInteger(next)) return;
+    e.preventDefault();
+    buttons[next].focus();
+    buttons[next].click();
+  });
+  function open(pins) {
+    const stayIds=new Set([...data.lodging,...data.meals].map(p=>p.id));
+    const relevant=p=>isMap || stayIds.has(p.id);
+    all=data.places.filter(relevant);
+    dayEvents=pins?.filter(relevant);
+    show(scope,!!dayEvents);
+    scope.setAttribute('aria-pressed','false');
+    scope.textContent='Show all dates';
+    reset(dayEvents||all);
+  }
+  function clear() {
+    diagram.replaceChildren();
+    groups.replaceChildren();
+    tabs.replaceChildren();
+    categories.replaceChildren();
+    rows=[];
+    subset=[];
+    area=null;
+  }
+  status.addEventListener('change',refresh);
+  return {pane,open,clear};
+}
+
+function legacyDirectory(data) {
+  const search=attr(el('input'),{type:'search',placeholder:'Find a place','aria-label':'Find a place'});
+  const region=attr(el('select'),{'aria-label':'Region'});
+  const category=attr(el('select'),{'aria-label':'Category'});
+  const results=el('ol','places');
+  const empty=el('p','','No matching places');
+  const count=attr(el('p','result-count'),{'aria-live':'polite'});
+  const diagram=el('div','diagram');
+  const map=el('section','map-pane',el('div','search',search,region,category),
+    diagram,count,results,empty);
+  let subset=[];
+  const normalize=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  function menu(node,field,label) {
+    const options=[...new Set(subset.map(p=>p[field]).filter(Boolean))];
+    node.replaceChildren(new Option(label,''),...options.map(value=>new Option(value,value)));
+    show(node,options.length>1);
+  }
+  function refresh() {
+    const query=normalize(search.value.trim());
+    const hits=subset.filter(p=>(!region.value||region.value===p.region) &&
+      (!category.value||category.value===p.category) &&
+      normalize([p.name,p.region,p.category,...p.lines.flat().map(x=>x.text||x)].join(' ')).includes(query));
+    const points=hits.filter(p=>p.lat!==null);
+    const ordered=points.concat(hits.filter(p=>p.lat===null));
+    show(diagram,points.length);
+    diagram.replaceChildren(atlas(points),el('p','', 'Relative positions · North up'));
+    show(results,ordered.length);
+    show(empty,!ordered.length);
+    count.textContent=ordered.length+(ordered.length===1?' place':' places');
+    results.replaceChildren(...ordered.map(p=>el('li','',
+      field('div','tag',[p.region,p.category].filter(Boolean).join(' · ')),
+      el('h3','',p.name),stack(p.lines),sources(p.links),
+      collection('div','references',p.dates,iso=>link(formatDay(iso),'#day-'+iso)))));
+    syncLinks(map);
+  }
+  search.addEventListener('input',refresh);
+  for(const ctrl of [region,category]) ctrl.addEventListener('change',refresh);
+  function open(pins=data.places) {
+    subset=pins;
+    search.value='';
+    menu(region,'region','All regions');
+    menu(category,'category','All categories');
+    refresh();
+  }
+  return {pane:map,open};
+}
+
+function dialogs(data, onPackingClose, latestPacking) {
+  const title=attr(el('h2'),{id:'dialog-heading'});
+  const close=button('text-link','Close',()=>host.close());
+  let opener;
+  const directory=data.agenda?eventDirectory(data,true):legacyDirectory(data);
+  const dining=data.agenda?eventDirectory(data,false):null;
+  const map=directory.pane;
+  const stay=dining?.pane || el('section','stay-pane',
+    section('Stays',collection('div','facts',data.lodging,article)),
+    section('Meals',collection('div','facts',data.meals,article)));
+  const {pane:pack,resetPacking}=packingList(data,()=>host.close(),latestPacking);
+  const host=attr(el('dialog','',el('div','dialog-head',title,close),map,stay,pack),
+    {'aria-labelledby':title.id});
+  onGuideDispose(()=>{
+    dismiss();
+    host.remove();
+    resetPacking();
+    directory.clear?.();
+    dining?.clear();
+  });
+  host.addEventListener('close',()=>{
+    if (host.open || !host.isConnected) return;
+    if (host.dataset.pane==='packing') {
+      resetPacking();
+      onPackingClose();
+    }
+    else if (location.hash==='#'+host.dataset.pane) {
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+    host.classList.remove('pack-open');
+    host.setAttribute('aria-labelledby',title.id);
+    show(pack,false);
+    directory.clear?.();
+    dining?.clear();
+    show(map,false);
+    show(stay,false);
+    if (opener?.isConnected && !opener.closest('[hidden]')) opener.focus({preventScroll:true});
+    opener=null;
+  });
+  show(map,false);
+  show(stay,false);
+  show(pack,false);
+  function open(kind,source,pins) {
+    host.dataset.pane=kind;
+    host.classList.toggle('pack-open',kind==='packing');
+    host.setAttribute('aria-labelledby',kind==='packing'?'packing-heading':title.id);
+    show(pack,kind==='packing');
+    opener=source;
+    title.textContent=kind==='packing'?'Packing list':kind==='map'?'Map & places':'Stays & meals';
+    show(map,kind==='map');
+    show(stay,kind==='stays');
+    if(kind==='map') directory.open(pins);
+    if(kind==='stays') dining?.open(pins);
+    host.showModal();
+    host.scrollTop=0;
+    (kind==='packing' ? pack.querySelector('.pack-dismiss') : close).focus({preventScroll:true});
+  }
+  function dismiss() {
+    opener=null;
+    if (host.open) host.close();
+  }
+  return {host,open,dismiss};
+}
+
+// One email presentation for every type. The payload is the same view model
+// used by the page. Never scrape or clone the browser's interactive tree.
+function emailCard(day, dayURL) {
+  const full = url => new URL(url,location.href).href;
+  const read = parts => parts.map(p => typeof p === 'string' ? p : p.text+' ('+full(p.url)+')').join('');
+  function runs(parts) {
+    return parts.map(p => typeof p === 'string' ? p : link(p.text,full(p.url)));
+  }
+  const table = () => attr(el('table'),{width:'100%',cellpadding:0,cellspacing:0,role:'presentation'});
+  const grid = table();
+  const frame = grid.insertRow().insertCell();
+  frame.bgColor = '#f8f6f0';
+  frame.style.cssText='padding:18px;border-left:3px solid #ad906c;background:#f8f6f0;color:#25394b;font:16px/1.5 Georgia,serif';
+  const overview = table();
+  const top = overview.insertRow();
+  const date = formatDay(day.date), markers = day.markers.map(m=>m.text).join(' · ');
+  top.insertCell().append(date);
+  top.insertCell().append(el('h3','',link(day.title,dayURL)));
+  top.insertCell().append(markers);
+  const plain = [date+' · '+day.title,markers,dayURL];
+  for (const group of day.groups) {
+    const row = overview.insertRow();
+    row.insertCell().append(group.label);
+    const cell = row.insertCell();
+    cell.colSpan = 2;
+    const values = quickList(group);
+    values.forEach((parts,i)=>{
+      if (i) cell.append(el('span','',' · '));
+      cell.append(...runs(parts));
+    });
+    plain.push(group.label+'  '+values.map(read).join(' · '));
+  }
+  frame.append(overview);
+  if (day.photo) {
+    const img = attr(el('img'),{src:full(day.photo),alt:day.alt,width:650});
+    img.style.cssText='display:block;width:100%;height:auto';
+    frame.append(link(img,dayURL));
+  }
+  frame.append(el('h2','',day.title));
+  function paragraph(parent,parts,kind='') {
+    if (!parts.length) return;
+    const p=el('p','',runs(parts));
+    if (kind) p.style.cssText='padding:10px;background:'+(kind==='warn'?'#fff4e9':'#e5eff0');
+    parent.append(p);
+    plain.push(read(parts));
+  }
+  paragraph(frame,day.summary);
+  for (const event of day.events) paragraph(frame,event,'note');
+  for (const notice of day.notices) paragraph(frame,notice,'warn');
+  const details=table(), row=details.insertRow();
+  for (const group of day.groups) {
+    const cell=row.insertCell();
+    cell.style.cssText='width:33.33%;vertical-align:top;padding-right:10px';
+    cell.append(el('h3','',group.label));
+    plain.push('',group.label);
+    if (!group.items.length) paragraph(cell,['None planned']);
+    for (const item of group.items) paragraph(cell,item.body);
+  }
+  frame.append(details);
+  paragraph(frame,day.stay.name);
+  if (day.stay.dates) paragraph(frame,[day.stay.dates]);
+  for (const parts of day.stay.lines) paragraph(frame,parts);
+  for (const ref of [...day.stay.links,...day.resources]) paragraph(frame,[ref]);
+  if (day.sheet) paragraph(frame,[{url:day.sheet,text:'Sheet row'}]);
+  return {html:grid.outerHTML,plain:plain.join('\n')};
+}
+
+async function deliver(kind,day,url,notify) {
+  try {
+    if (kind==='share' && navigator.share) {
+      await navigator.share({title:day.title, url});
+      return;
+    }
+    const {html,plain} = kind==='copy' ? emailCard(day,url) : {plain:url};
+    if (navigator.clipboard?.write && window.ClipboardItem) {
+      const types = {'text/plain':new Blob([plain],{type:'text/plain'})};
+      if (html) types['text/html']=new Blob([html],{type:'text/html'});
+      await navigator.clipboard.write([new ClipboardItem(types)]);
+    } else await navigator.clipboard.writeText(plain);
+    notify(kind==='copy'?'Day copied':'Link copied');
+  } catch (err) {
+    if (err.name!=='AbortError') notify('Please allow sharing or clipboard access and try again.');
+  }
+}
+
+function downloadPlaces(places, format) {
+  const escapeXML = value => new XMLSerializer().serializeToString(document.createTextNode(value));
+  const lines = p => p.lines.map(line=>line.map(x=>typeof x==='string'?x:x.text).join('')).join(' ');
+  const csv = v => {
+    const value=String(v??'');
+    return '"' + (/^[=+@-]/.test(value) && typeof v!=='number' ? "'" : '') + value.replaceAll('"','""')+'"';
+  };
+  const columns=['Name','Region','Category','Latitude','Longitude','Dates','Notes','Website'];
+  const data = format==='csv' ?
+    [columns,...places.map(p=>[p.name,p.region,p.category,p.lat,p.lon,p.dates.join(', '),lines(p),p.links[0]?.url])].map(row=>row.map(csv).join(',')).join('\r\n') :
+    '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+
+      places.filter(p=>p.lat!==null).map(p=>'<Placemark><name>'+escapeXML(p.name)+'</name><description>'+
+        escapeXML([p.region,p.category,lines(p),...p.links.map(l=>l.url)].join(' · '))+
+        '</description><Point><coordinates>'+p.lon+','+p.lat+',0</coordinates></Point></Placemark>').join('')+'</Document></kml>';
+  triggerExternal(new Blob([data],{type:format==='csv'?'text/csv':'application/vnd.google-earth.kml+xml'}),'places.'+format);
+}
+
+// One set of packing rules. The protected itinerary supplies activities, dated
+// locations and sourced facts. Nothing in this file mutates workbook data.
+function packingDates(dates) {
+  const label=(iso,month=true)=>new Date(iso+'T12:00Z').toLocaleDateString('en-US',
+    {month:month?'short':undefined,day:'numeric',timeZone:'UTC'});
+  const spans=[];
+  for(const date of dates) {
+    const last=spans.at(-1);
+    if(last && Date.parse(date)-Date.parse(last[1])===86400000) last[1]=date;
+    else spans.push([date,date]);
+  }
+  return spans.map(([a,b])=>label(a)+(a===b?'':'–'+label(b,a.slice(0,7)!==b.slice(0,7)))).join(', ');
+}
+
+function packingStops(data,now) {
+  return (data.packingFacts?.weather||[]).flatMap(place=>{
+    const days=data.days.filter(day=>place.dates.includes(day.date)||day.locations.some(name=>place.locations.includes(name)));
+    if(!days.length) return [];
+    const parts=new Intl.DateTimeFormat('en-US',{timeZone:days[0].zone,year:'numeric',
+      month:'2-digit',day:'2-digit'}).formatToParts(now);
+    const today=['year','month','day'].map(key=>parts.find(p=>p.type===key).value).join('-');
+    const dates=days.map(day=>day.date);
+    const upcoming=dates.filter(d=>d>=today && Date.parse(d)-Date.parse(today)<16*86400000);
+    return [{place,dates,upcoming,today}];
+  }).sort((a,b)=>a.dates[0].localeCompare(b.dates[0]));
+}
+
+// Surface omissions even if one stop on the same day does have weather.
+function packingGaps(days,stops) {
+  const covered=new Set(stops.flatMap(s=>s.place.locations));
+  const dates=new Set(stops.flatMap(s=>s.dates));
+  const gaps=new Map();
+  for(const day of days) {
+    const missing=day.locations.filter(name=>!covered.has(name));
+    if(!day.locations.length&&!dates.has(day.date)) missing.push(day.transport?'Transit':'No location');
+    for(const name of missing) {
+      if(!gaps.has(name)) gaps.set(name,[]);
+      gaps.get(name).push(day.date);
+    }
+  }
+  return [...gaps].map(([name,ds])=>name+' · '+packingDates(ds));
+}
+
+// A checked forecast uses public reference coordinates, never the trip dates,
+// booking addresses, private URLs or traveler details. Match days locally.
+async function packingForecast(stop,signal) {
+  const params=new URLSearchParams({latitude:stop.place.lat,longitude:stop.place.lon,
+    daily:'temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max',
+    temperature_unit:'fahrenheit',wind_speed_unit:'mph',timezone:'auto',forecast_days:16});
+  const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,
+    {signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
+  if(!response.ok) throw Error('No weather response');
+  const {daily,daily_units:u}=await response.json();
+  if(u.temperature_2m_min!=='°F'||u.temperature_2m_max!=='°F'||
+    u.precipitation_probability_max!=='%'||!['mp/h','mph'].includes(u.wind_speed_10m_max)||
+    !Array.isArray(daily.time)||daily.time[0]!==stop.today) throw Error('Unexpected forecast');
+  const rows=new Map();
+  for(const date of stop.upcoming) {
+    const i=daily.time.indexOf(date);
+    if(i<0) continue;
+    const row=[daily.temperature_2m_min[i],daily.temperature_2m_max[i],
+      daily.precipitation_probability_max[i],daily.wind_speed_10m_max[i]];
+    const [lo,hi,chance,wind]=row;
+    if(row.every(Number.isFinite)&&lo>=-150&&hi<=160&&lo<=hi&&chance>=0&&chance<=100&&wind>=0&&wind<=300)
+      rows.set(date,row.map(Math.round));
+  }
+  return rows;
+}
+
+function packingWeather(stops,forecasts) {
+  const rows=[];
+  for(const stop of stops) {
+    const {place,dates}=stop;
+    const daily=forecasts.get(place);
+    for(const live of [true,false]) {
+      const covered=dates.filter(date=>Boolean(daily?.has(date))===live);
+      if(!covered.length) continue;
+      const values=covered.map(date=>live?daily.get(date):place.monthly[Number(date.slice(5,7))-1]);
+      const column=i=>values.map(v=>v[i]);
+      const mean=i=>Math.round(column(i).reduce((a,b)=>a+b,0)/values.length);
+      rows.push({place,dates:covered,live,low:live?Math.min(...column(0)):mean(0),
+        high:live?Math.max(...column(1)):mean(1),wet:live?Math.max(...column(2)):mean(2),
+        wind:live?Math.max(...column(3)):0});
+    }
+  }
+  return rows;
+}
+
+function packingSignals(data) {
+  const words=parts=>parts.map(p=>typeof p==='string'?p:p.text).join(' ');
+  const tests={
+    ski:/\b(ski(?:s|ing)?|skiers?|snowboard(?:ing)?|groomed blues)\b/i,
+    hike:/\b(hik(?:e|es|ing)|trailhead|trekking|switchbacks)\b/i,
+    water:/\b(swim(?:s|ming)?|snorkel(?:l?ing)?|pool(?:side)?)\b/i,
+    beach:/\b(beach(?:es)?|seaside|sandcastle[s]?)\b/i,
+    boat:/\b(boats?|ferr(?:ies|y)|sailing|kayak(?:ing)?|catamaran|cruise)\b/i,
+    park:/\b(theme parks?|park rides?|roller coaster|amusement park|lightning lane|park hopper|character encounters)\b/i,
+    walks:/\b(walk(?:s|ing)?|strolls?|old town|cobbles|city tour)\b/i,
+    dinner:/\b(?:fine dining|tasting menu|brasserie|dress code|(?:nice|smart|formal|special|gala|booked|festive|celebration|sit[- ]down) dinners?|dinner (?:at|reservation)|booked.{0,16}[6789](?::\d\d)? ?pm)\b/i,
+    night:/\b(fireworks|outdoor concert|night market|outdoor show)\b/i
+  };
+  const signals={};
+  // Resolve every day's evidence first. A title or short summary can survive a
+  // cancellation in the details. A conflicting plan should not create a tip.
+  for(const day of data.days) {
+    const suggested=new Set(),excluded=new Set();
+    const plans=[day.title,words(day.summary),...day.events.map(words),
+      ...day.groups.flatMap(g=>g.items.map(it=>words(it.body)))];
+    function consider(text,notice=false) {
+      const plan=text.replace(/\binstead of\b/gi,', skip ').replace(/\b(?:gate walk|fishing boats?|swimming procedures|hike packing|dinner at (?:the house|home)|boat rules)\b/gi,'')
+        .replace(/\bclosed[- ]toed?\b/gi,'');
+      // Keep "pool closed, hike instead" local to its respective activities.
+      const clauses=plan.split(/[.!?;\n,]|\b(?:but|however|then)\b|\band\b(?=\s+(?:(?:we|they) (?:can |will )?)?(?:hike|swim|ski|walk|take|visit|go|enjoy)\b)/i);
+      for(const clause of clauses) {
+        const closed=/\b(?:cancell?ed|cancell?ation|closed|closure|unavailable|postponed|called off|sold out|off the plan|shut down|won't open|won’t open)\b/i.test(clause);
+        for(const [key,test] of Object.entries(tests)) {
+          const hit=test.exec(clause);
+          if(!hit) continue;
+          const before=clause.slice(0,hit.index),after=clause.slice(hit.index+hit[0].length);
+          if(closed||/\b(?:no|skip|avoid|without|do not|don’t|don't|not doing|instead of)\b.{0,27}$/i.test(before)) {
+            excluded.add(key);
+            continue;
+          }
+          if(notice||/\b(?:watch(?:ing)?|view of|overlook(?:s|ing)?|past|near|next to|beside)\s+(?:the |a |an )?(?:hotel |old )?$/i.test(before)||
+            /^\s+(?:shop|museum|parking|packing|storage|briefing|procedures|equipment|rental desk)\b/i.test(after)) continue;
+          suggested.add(key);
+        }
+      }
+    }
+    for(const plan of plans) consider(plan);
+    for(const note of day.notices||[]) consider(words(note),true);
+    for(const key of suggested) if(!excluded.has(key)&&!signals[key]) signals[key]=day.date;
+  }
+  return signals;
+}
+
+// Undecided comparisons already have seasonal figures in their option records.
+// Keep those separate from forecasts and from activities on confirmed days.
+function comparisonWeather(data) {
+  if(data.days.length||!data.options.length) return null;
+  const values=data.options.map(o=>o.weather.flat().map(part=>typeof part==='string'?part:part.text)
+    .map(s=>s.match(/^Weather — (.+?) · (High|Low) · (-?\d+)°F$/)).filter(Boolean));
+  if(!values.every(pair=>pair.length===2&&pair[0][1]===pair[1][1]&&pair[0][1]===values[0][0][1]&&
+      pair.some(v=>v[2]==='High')&&pair.some(v=>v[2]==='Low'))) return null;
+  const temperatures=values.map(pair=>Object.fromEntries(pair.map(v=>[v[2],Number(v[3])])));
+  if(!temperatures.every(t=>t.Low>=-120&&t.High<=135&&t.Low<=t.High)) return null;
+  return {period:values[0][0][1],low:Math.min(...temperatures.map(t=>t.Low)),high:Math.max(...temperatures.map(t=>t.High))};
+}
+
+function packingTips(data,weather,comparison) {
+  const a=packingSignals(data);
+  const profiles=comparison?[comparison]:weather;
+  const cold=profiles.some(w=>w.low<=35);
+  const cool=profiles.some(w=>w.low<57);
+  const hot=profiles.some(w=>w.high>=78);
+  const wet=weather.some(w=>w.wet>=(w.live?40:18));
+  const wind=weather.some(w=>w.wind>=18);
+  const dated=(date,phrase)=>date?phrase+' ('+packingDates([date]).replace(' ','\u00a0')+').':'';
+  const advice=Object.assign(Object.create(null),{
+    clothing:[
+      a.ski||cold?'Start with thermal tops and leggings.':hot?'Pack breathable tops and quick-drying bottoms.':
+        cool?'Pair long sleeves with a lighter tee for warmer afternoons.':'Choose separates you can layer and rewear.',
+      dated(a.water,'Pack a swimsuit and a quick-dry towel'),
+      dated(a.dinner,'Set aside one outfit for dinner')],
+    outerwear:[
+      a.ski?'Take a waterproof ski jacket, snow pants and insulated gloves.':
+      cold?'Take an insulated coat, warm hat and gloves.':
+      wet||wind?'Pack a hooded rain shell'+(cool?' over a fleece.':'.'):
+      cool?'Bring a warm midlayer for cool mornings.':'Take a light jacket for breezy evenings.',
+      dated(a.night,'Keep an extra layer handy for the evening show')||
+      dated(a.hike,'Carry a spare dry layer on the trail')||
+      dated(a.boat,'Keep a windproof layer handy on deck')],
+    'shoes & socks':[
+      a.ski?'Pack ski socks and grippy snow boots. Confirm boot rentals.':
+      dated(a.hike,'Use broken-in trail shoes and carry spare hiking socks')||
+      dated(a.park,'Wear cushioned shoes for long days on your feet')||
+      dated(a.walks,'Choose walking shoes with grip for sightseeing')||
+      'Pack comfortable walking shoes and spare socks.',
+      a.water||a.beach?'Add sandals that can get wet.':''],
+    accessories:[
+      a.ski?'Bring goggles and a neck warmer. Check whether a helmet is included with rentals.':
+      a.hike?'Take a daypack, water bottle and sun hat.':
+      a.park?'Keep a portable charger and park tickets in your day bag.':
+      a.beach?'Take a sun hat and a light beach bag.':'Keep a charger and travel documents in your day bag.',
+      dated(a.boat,'Use a dry pouch if you go by boat')||
+      dated(a.beach,'Take a small towel to the beach')],
+    'personal care':[
+      a.ski||cold?'Pack lip balm and sunscreen for exposed skin.':
+      a.water||hot?'Bring water-resistant sunscreen and a bag for wet things.':
+      'Pack toiletries and sunscreen in a small wash bag.',
+      a.hike||a.park||a.walks?'Keep blister patches in your day bag.':'Keep daily essentials in your carry-on.']
+  });
+  const headings=new Map();
+  for(const group of data.packing.groups) for(const item of group.items) {
+    if(!headings.has(item.heading)) headings.set(item.heading,item.display);
+  }
+  return [...headings].map(([heading,example])=>({heading,
+    tip:advice[heading.toLowerCase()]?.filter(Boolean).join(' ')||
+      'Check quantities for '+example+' and confirm who is packing any shared items.'}));
+}
+
+function packingDrawer(data) {
+  const content=el('div','pack-guide');
+  const panel=attr(el('section','pack-advice',el('div','pack-slide',content)),
+    {id:'packing-advice','aria-labelledby':'packing-trigger'});
+  const toggle=attr(button('text-link pack-toggle','What to pack',()=>setOpen(panel.inert)),
+    {id:'packing-trigger','aria-controls':panel.id,'aria-expanded':'false'});
+  const historyURL='https://open-meteo.com/en/docs/historical-weather-api';
+  const weatherURL='https://open-meteo.com/en/docs';
+  const comparison=comparisonWeather(data);
+  const policies=data.packingFacts?.policies||[];
+  const weather=el('div','pack-conditions');
+  const tips=el('dl','pack-tips');
+  const status=attr(el('p','pack-update'),{'aria-live':'polite'});
+  const refresh=button('text-link pack-refresh','Check forecast',updateForecast);
+  const forecast=el('div','pack-forecast',refresh,status);
+  const notes=policies.map(rule=>el('p','pack-policy',
+    el('strong','',rule.kind==='required'?'Required':'Check your booking'),
+    ' · '+packingDates(rule.dates)+' · '+rule.fact+' ',outbound(rule.source.text,rule.source.url)));
+  const collapse=button('text-link pack-collapse','Hide suggestions ↑',()=>{
+    setOpen(false);
+    toggle.focus({preventScroll:true});
+    toggle.scrollIntoView({block:'nearest'});
+  });
+  const summary=el('div','pack-guidance',el('div','pack-outlook',weather,forecast),tips,
+    el('div','pack-foot',el('div','',notes.length?notes:
+      el('p','pack-optional','Suggestions only. No specific gear requirements recorded.')),collapse));
+  content.append(summary);
+  let stops=[],active;
+  const forecasts=new Map();
+
+  function render() {
+    const rows=packingWeather(stops,forecasts);
+    const lines=rows.map(w=>{
+      const place=w.place;
+      const detail=w.live?'Peak precipitation chance '+w.wet+'% · Wind up to '+w.wind+' mph':
+        w.wet+'% wet days';
+      return el('div','pack-place',
+        attr(outbound(place.name,place.source.url),{title:place.source.text+' local forecast',
+          'aria-label':place.name+' weather from '+place.source.text}),
+        el('span','pack-period',packingDates(w.dates)),
+        el('span','pack-weather-kind',w.live?'Forecast':'Typical'),
+        el('strong','',w.low+'–'+w.high+'°F'),el('span','pack-conditions-detail',detail));
+    });
+    if(lines.length) {
+      const source=el('p','pack-source');
+      if(rows.some(w=>!w.live)) source.append('Average lows and highs · Wet days have ≥1 mm of precipitation · ',
+        outbound('Open-Meteo ERA5, 1991–2020',historyURL));
+      if(rows.some(w=>w.live)) source.append(source.childNodes.length?' · ':'',outbound('Open-Meteo forecast',weatherURL));
+      weather.replaceChildren(...lines,source);
+    } else {
+      const note=comparison?comparison.period+' · The destination comparison suggests '+
+        (comparison.low>=70?'warm days and evenings. ':comparison.low<=35?'cold nights. ':'layering for changing temperatures. ')+
+        'Choose a destination for a local forecast.':
+        data.days.length?'No local weather reference yet. Check conditions before departure.':
+        'Choose dates and a destination for a local forecast. These are general suggestions.';
+      weather.replaceChildren(el('p','',note+' ',outbound('World weather','https://worldweather.wmo.int/en/home.html')));
+    }
+    const gaps=packingGaps(data.days,stops);
+    if(gaps.length) weather.append(el('p','pack-source','No weather estimate for '+gaps.join(' / ')+'.'));
+    tips.replaceChildren(...packingTips(data,rows,comparison).map(({heading,tip})=>
+      el('div','',el('dt','',heading),el('dd','',tip))));
+    syncLinks(panel);
+  }
+
+  async function updateForecast() {
+    if(active) return;
+    const request=active=new AbortController();
+    const timeout=setTimeout(()=>request.abort(),10000);
+    refresh.disabled=true;
+    status.textContent='Checking local forecasts…';
+    const wanted=stops.filter(s=>s.upcoming.length);
+    const replies=await Promise.allSettled(wanted.map(s=>packingForecast(s,request.signal)));
+    clearTimeout(timeout);
+    if(active!==request) return;
+    active=null;
+    forecasts.clear();
+    let matched=0;
+    replies.forEach((reply,i)=>{
+      if(reply.status==='fulfilled'&&reply.value.size) {
+        forecasts.set(wanted[i].place,reply.value);
+        matched+=reply.value.size;
+      }
+    });
+    const total=stops.reduce((n,s)=>n+s.dates.length,0);
+    const stamp=new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    status.textContent=matched?'Checked at '+stamp+'.'+(matched<total?' Other listed weather uses seasonal averages.':''):
+      'Forecast unavailable. Seasonal averages are still shown.';
+    refresh.disabled=false;
+    refresh.textContent=matched?'Refresh forecast':'Try again';
+    render();
+  }
+
+  function setOpen(open) {
+    active?.abort();
+    active=null;
+    toggle.setAttribute('aria-expanded',String(open));
+    panel.inert=!open;
+    panel.setAttribute('aria-hidden',String(!open));
+    if(open) {
+      stops=packingStops(data,new Date());
+      forecasts.clear();
+      show(forecast,stops.some(s=>s.upcoming.length));
+      status.textContent='Only town coordinates go to Open-Meteo. Dates stay on your device.';
+      refresh.disabled=false;
+      refresh.textContent='Check forecast';
+      render();
+    } else syncLinks(panel);
+  }
+  panel.inert=true;
+  panel.setAttribute('aria-hidden','true');
+  return {panel,toggle,reset:()=>setOpen(false),update:()=>{if(!panel.inert) render()}};
+}
+
+// The public Web client belongs to the site. Never accept OAuth configuration,
+// scopes, destinations or scripts from a trip, workbook, URL or local storage.
+const packingGoogleClient='106714652113-7v70nu5ns70b2vpfr0jp4tufsmv47nal.apps.googleusercontent.com';
+const packingScope='https://www.googleapis.com/auth/spreadsheets.readonly';
+
+class PackingAccessError extends Error {}
+
+// Google Identity Services runs with page privileges. Trust only the official
+// fixed SDK URL, after explicit opt-in. Never send it the sheet ID or rows.
+// Load only in response to a request for Google access. Reuse the official
+// library, but give every interactive attempt its own callbacks and lifetime.
+function googleLibrary(signal) {
+  if(window.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const timer=setTimeout(fail,12000);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort',fail);
+      script.onload=script.onerror=null;
+    }
+    function fail() {
+      done();
+      script.remove();
+      reject(new PackingAccessError('Couldn’t load Google sign-in. Check your connection and try again.'));
+    }
+    signal.addEventListener('abort',fail,{once:true});
+    script.referrerPolicy='origin';
+    script.src='https://accounts.google.com/gsi/client';
+    script.onload=()=>{ if(window.google?.accounts?.oauth2) { done(); resolve() } else fail() };
+    script.onerror=fail;
+    document.head.append(script);
+  });
+}
+
+async function packingAuthorization(signal,select) {
+  await googleLibrary(signal);
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    function fail(message) { reject(new PackingAccessError(message)) }
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    const client=window.google.accounts.oauth2.initTokenClient({
+      client_id:packingGoogleClient, scope:packingScope, include_granted_scopes:false,
+      prompt:select?'select_account':'',
+      callback:reply=>{
+        if(reply?.error || typeof reply?.access_token!=='string' || !reply.access_token ||
+           typeof reply.token_type!=='string' || reply.token_type.toLowerCase()!=='bearer' ||
+           typeof reply.scope!=='string' || !reply.scope.split(/\s+/).includes(packingScope)) {
+          fail('Google Sheets access wasn’t granted.');
+          return;
+        }
+        const duration=Math.min(3600,Number(reply.expires_in));
+        resolve({token:reply.access_token,until:Date.now()+Math.max(0,duration-60)*1000});
+      },
+      error_callback:error=>fail(error?.type==='popup_closed'?'Google sign-in closed.':
+        'Allow pop-ups for this site and try connecting again.')
+    });
+    client.requestAccessToken();
+  });
+}
+
+function googleRecord(value,...fields) {
+  if(!value || typeof value!=='object' || Array.isArray(value) ||
+     Object.keys(value).some(key=>!fields.includes(key))) throw Error();
+  return value;
+}
+
+function googleTab(body,id,sheetId,title) {
+  googleRecord(body,'spreadsheetId','sheets');
+  const grid=title!==undefined;
+  if(body.spreadsheetId!==id || !Array.isArray(body.sheets) ||
+     (grid && body.sheets.length!==1)) throw Error();
+  const ids=new Set(), titles=new Set();
+  let match;
+  for(const sheet of body.sheets) {
+    googleRecord(sheet,'properties',...(grid?['data']:[]));
+    const p=googleRecord(sheet.properties,'sheetId','title');
+    if(!Number.isSafeInteger(p.sheetId) || p.sheetId<0 || ids.has(p.sheetId) ||
+       typeof p.title!=='string' || !p.title.trim() || titles.has(p.title)) throw Error();
+    ids.add(p.sheetId);
+    titles.add(p.title);
+    if(p.sheetId===sheetId) match=sheet;
+  }
+  if(!match || (grid && match.properties.title!==title)) throw Error();
+  return match;
+}
+
+function googleRows(sheet,minRows=3) {
+  if(!Array.isArray(sheet.data) || sheet.data.length!==1) throw Error();
+  const grid=googleRecord(sheet.data[0],'startRow','startColumn','rowData');
+  const {startRow=0,startColumn=0,rowData}=grid;
+  if(startRow!==0 || startColumn!==0 || !Array.isArray(rowData) ||
+     rowData.length<minRows || rowData.length>2000) throw Error();
+  return rowData.map(row=>{
+    const {values=[]}=googleRecord(row,'values');
+    if(!Array.isArray(values) || values.length>121) throw Error();
+    return values.map((cell,col)=>{
+      googleRecord(cell,'effectiveValue');
+      if(!('effectiveValue' in cell)) return '';
+      const v=googleRecord(cell.effectiveValue,'stringValue','numberValue','boolValue');
+      if(Object.keys(v).length!==1) throw Error();
+      if(typeof v.boolValue==='boolean') {
+        const header=rowData[1]?.values?.[col]?.effectiveValue?.stringValue;
+        if(!['✓','☑','✅'].includes(header?.trim())) throw Error();
+        return v.boolValue?'TRUE':'FALSE';
+      }
+      if(Number.isFinite(v.numberValue)) return String(v.numberValue);
+      if(typeof v.stringValue!=='string' || v.stringValue.length>30000) throw Error();
+      return v.stringValue.trim();
+    });
+  });
+}
+
+function packingGoogle(pack,changed) {
+  // Only the preference survives navigation. The short-lived token never
+  // goes into a URL, storage, the list model, a log, or this site's server.
+  const key='travel.packing.useGoogle.'+account.storage;
+  let grant, enabled=false, shared=true;
+  function preference() {
+    if(shared) {
+      try { return localStorage.getItem(key)==='yes' } catch { shared=false }
+    }
+    return enabled;
+  }
+  enabled=preference();
+  function remember(on) {
+    enabled=on;
+    if(shared) {
+      try {
+        if(on) localStorage.setItem(key,'yes');
+        else localStorage.removeItem(key);
+      } catch { shared=false }
+    }
+  }
+  function forget() {
+    grant=null;
+    remember(false);
+  }
+  function reconcile() {
+    const on=preference();
+    if(on===enabled) return;
+    enabled=on;
+    grant=null;
+    changed(); // Also abort an open popup or in-flight read in this guide.
+  }
+  listenInGuide(window,'storage',e=>{ if(!e.key || e.key===key) reconcile() });
+  listenInGuide(window,'pageshow',reconcile);
+  listenInGuide(window,'pagehide',()=>{grant=null});
+  async function read(signal,select,reading,parseEvents=null) {
+    const ref=/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)\/edit#gid=(\d+)$/.exec(pack.sheet);
+    if(!ref || !Number.isSafeInteger(Number(ref[2]))) throw Error();
+    const id=ref[1], sheetId=Number(ref[2]);
+    // Recheck before sending or applying anything, even while a background
+    // tab's storage event is queued. A routine read never restores opt-in.
+    function current() {
+      signal.throwIfAborted();
+      reconcile();
+      signal.throwIfAborted();
+    }
+    current();
+    if(select || !grant || !(Date.now()<grant.until)) {
+      grant=null;
+      const next=await packingAuthorization(signal,select||!enabled);
+      current();
+      grant=next;
+    }
+    reading();
+    const endpoint='https://sheets.googleapis.com/v4/spreadsheets/'+id;
+    async function get(params) {
+      current();
+      let response;
+      try {
+        response=await fetch(endpoint+'?'+new URLSearchParams(params),{
+          signal,method:'GET',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+          headers:{Authorization:'Bearer '+grant.token}
+        });
+      } catch {
+        current();
+        throw new PackingAccessError('Couldn’t reach Google Sheets. Try connecting again.');
+      }
+      current();
+      if([401,403,404].includes(response.status)) {
+        grant=null;
+        if(response.status===401) throw new PackingAccessError('Google access expired. Please reconnect.');
+        if(response.status===404) throw new PackingAccessError('Google couldn’t find or open this Sheet.');
+        // Only use known reason codes. Google messages can include private details.
+        let reasons=[];
+        try {
+          const raw=await response.text();
+          if(raw.length<=1024*1024) {
+            const details=JSON.parse(raw)?.error?.details;
+            if(Array.isArray(details)) reasons=details.map(detail=>detail?.reason);
+          }
+        } catch {}
+        current();
+        if(reasons.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
+          throw new PackingAccessError('Google rejected the Sheets permission. Please reconnect.');
+        if(reasons.includes('SERVICE_DISABLED'))
+          throw new PackingAccessError('The Google Sheets API is disabled for this app.');
+        throw new PackingAccessError('Google denied this read. Sheet permissions or an organization policy may restrict access.');
+      }
+      if(response.status!==200) throw new PackingAccessError('Google Sheets is unavailable. Please try again later.');
+      const raw=await response.text();
+      current();
+      if(raw.length>(parseEvents?8:1)*1024*1024) throw Error();
+      return JSON.parse(raw);
+    }
+    try {
+      const metadata=await get({fields:'spreadsheetId,sheets(properties(sheetId,title))'});
+      current();
+      const title=googleTab(metadata,id,sheetId).properties.title;
+      const body=await get({
+        ranges:"'"+title.replace(/'/g,"''")+"'",
+        fields:'spreadsheetId,sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(effectiveValue))))'
+      });
+      current();
+      const rows=googleRows(googleTab(body,id,sheetId,title),parseEvents?2:3);
+      if(parseEvents) {
+        const result=parseEvents(rows);
+        current();
+        if(!enabled && select) remember(true);
+        return result;
+      }
+      // A live response pins both IDs, so a renamed list is safe. CSV must
+      // still match the published title because it carries no authenticated ID.
+      if(!rows[0]?.[1]) throw Error();
+      const result={...pack,title:rows[0][1]};
+      result.groups=await sheetGroups(result,rows);
+      current();
+      if(!enabled && select) remember(true);
+      return result;
+    } catch(error) {
+      current();
+      if(error instanceof PackingAccessError) throw error;
+      if(parseEvents) throw new PackingAccessError('Couldn’t verify this itinerary tab. Check its headings and values.');
+      throw new PackingAccessError('Couldn’t verify this packing tab. Check its headings and checkboxes.');
+    }
+  }
+  return {read,forget,reconcile,get enabled(){return enabled}};
+}
+
+// A Google export stays on the user's device. Parse values only, never formulas,
+// styles or URLs. Keep the import transient, separate from the verified publisher.
+function sheetRows(csv) {
+  const rows=[];
+  let row=[], cell='', quoted=false, ended=false;
+  function field() {
+    if(row.length>=121 || cell.length>30000) throw Error();
+    row.push(cell.trim());
+    cell=''; ended=false;
+  }
+  for(let i=0;i<csv.length;i++) {
+    const c=csv[i];
+    if(quoted) {
+      if(c!=='"') cell+=c;
+      else if(csv[i+1]==='"') { cell+='"'; i++ }
+      else { quoted=false; ended=true }
+    } else if(c===',') field();
+    else if(c==='\r'||c==='\n') {
+      field();
+      rows.push(row);
+      if(rows.length>2000) throw Error();
+      row=[];
+      if(c==='\r' && csv[i+1]==='\n') i++;
+    } else if(ended) throw Error();
+    else if(c==='"'&&!cell) quoted=true;
+    else if(c==='"') throw Error();
+    else cell+=c;
+  }
+  if(quoted) throw Error();
+  if(cell||row.length||ended) { field(); rows.push(row) }
+  if(rows.length>2000) throw Error();
+  return rows;
+}
+
+// Match packing.quantity, including unit and size exceptions. Keep raw labels for identity.
+function sheetLabel(label) {
+  const prefix=label.match(/^([1-9][0-9]*)\s+(.+)$/);
+  const suffix=label.match(/^(.+?)(?:\s*[:·–—]\s*|\s+-\s*|\s+)([1-9][0-9]*)$/);
+  let display=label, quantity='';
+  if(prefix) {
+    if(!/^(?:ml|liters?|oz|kg|g|lb|cm|mm|gb|mah|w)\b/i.test(prefix[2]))
+      [,quantity,display]=prefix;
+  } else if(suffix&&!/\b(?:spf|size|model|type|factor|version)$/i.test(suffix[1]))
+    [,display,quantity]=suffix;
+  if(quantity) {
+    display=display.trim().replace(/^pairs?\s+of\s+(?=\S)/i,'');
+    display=display.charAt(0).toUpperCase()+display.slice(1);
+  }
+  return {display,quantity};
+}
+
+async function sheetGroups(pack,rows) {
+  // The export link pins the file and tab. CSV itself has no ID, so also bind
+  // the import to the exact published title and reject incomplete headers.
+  const first=rows[0]?.[0];
+  if(first!==pack.href && !/^open list(?:\s*\u2197\ufe0f?)?$/i.test(first)) throw Error();
+  if(rows[0]?.[1]!==pack.title || rows[1]?.[0]?.toLowerCase()!=='category') throw Error();
+  if(rows.some(row=>row.some(v=>/[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v) ||
+      /^(?:#REF!|#N\/A|#DIV\/0!|#ERROR!|#VALUE!|#NAME\?|#NUM!|#NULL!)$/i.test(v)))) throw Error();
+  const names=new Set(packingReserved);
+  const fields=new Map(), groups=[];
+  for(const [i,name] of rows[1].entries()) {
+    if(!i || !name) continue;
+    if(['✓','☑','✅'].includes(name)) {
+      const group=fields.get(i-1);
+      if(!group || group.check!==undefined) throw Error();
+      group.check=i;
+    } else {
+      const id=name.toLowerCase();
+      if(names.has(id)||groups.length===60) throw Error();
+      names.add(id);
+      const group={name,items:[]};
+      fields.set(i,group);
+      groups.push(group);
+    }
+  }
+  // Match existing opaque identities (including past ownership migrations)
+  // by traveler, section, exact item and occurrence, never by position.
+  const seen=new Map(), known=new Map();
+  const slug=new URL(pack.href).pathname.split('/')[2];
+  function identity(name,heading,label) {
+    const tuple=JSON.stringify([name,heading,label]);
+    const ordinal=(seen.get(tuple)||0)+1;
+    seen.set(tuple,ordinal);
+    return JSON.stringify([slug,pack.sheet,name,heading,label,ordinal]);
+  }
+  for(const {name,items} of pack.groups) for(const item of items)
+    known.set(identity(name,item.heading,item.label),item.key);
+  seen.clear();
+  let heading='', total=0;
+  for(const row of rows.slice(2)) {
+    if(row.some((v,i)=>v && !rows[1][i])) throw Error();
+    heading=row[0]||heading;
+    for(const [col,g] of fields) {
+      const label=row[col], check=row[g.check]||'';
+      const checked=['TRUE','☑','✅'].includes(check);
+      if(checked ? !label : !['','FALSE','☐'].includes(check)) throw Error();
+      if(!label) continue;
+      if(!heading || g.items.length>=500 || ++total>3000) throw Error();
+      g.items.push({label,heading,category:heading,checked,...sheetLabel(label)});
+    }
+  }
+  if(!total) throw Error();
+  const encoder=new TextEncoder();
+  const used=new Set();
+  for(const group of groups) {
+    const {name,items}=group;
+    delete group.check;
+    for(const item of items) {
+      const {heading,label}=item;
+      const id=identity(name,heading,label);
+      item.key=known.get(id);
+      if(!item.key) {
+        const bytes=encoder.encode(id);
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+        item.key=Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+      }
+      if(used.has(item.key)) throw Error();
+      used.add(item.key);
+    }
+  }
+  return groups;
+}
+
+// Three sources share one cancelable operation. Only an authenticated, tab-
+// specific Google read may apply immediately. CSV and rollback require a click.
+function packingSync(pack,latest,replace) {
+  const label='Refresh packing list';
+  const trigger=attr(button('icon-button pack-sync',icon('refresh'),open),
+    {title:label,'aria-label':label,'aria-expanded':'false','aria-controls':'packing-sync'});
+  const status=attr(el('span','pack-result'),{role:'status','aria-live':'polite'});
+  const google=packingGoogle(pack,()=>{
+    stop();
+    controls();
+    if(!panel.hidden) status.textContent=google.enabled?
+      'Google refresh enabled in another tab. Refresh to read this Sheet.':
+      'Google refresh stopped in another tab. List unchanged.';
+  });
+  const [book,tab]=pack.sheet.split('/edit#');
+  const download=link('Download current CSV ↓',book+'/export?format=csv&'+tab);
+  const picker=attr(el('input'),{type:'file',accept:'.csv,text/csv','aria-label':'Current workbook CSV',hidden:''});
+  const choose=button('text-link','Choose CSV',()=>picker.click());
+  const close=button('text-link','Done',()=>reset(true));
+  const connect=button('text-link pack-connect','Connect Google Sheets',()=>direct(true));
+  const disconnect=button('text-link pack-forget','Stop using Google',()=>{
+    stop();
+    google.forget();
+    controls();
+    trigger.focus({preventScroll:true});
+    status.textContent='Refresh will check the published list. Your Google account permissions are unchanged.';
+  });
+  const notice=el('span','','Google asks to read all your spreadsheets. This refresh reads only this trip’s packing tab.');
+  const published=button('text-link pack-published','Check published list',check);
+  const panel=show(attr(el('section','pack-import',status,
+    el('div','pack-google',connect,notice,disconnect,published),
+    el('div','pack-instructions',download,' · ',choose,' or drop it here. This file stays on your device.'),close,picker),
+    {id:'packing-sync','aria-label':label}),false);
+  let active, imported='';
+  function controls() {
+    connect.textContent=google.enabled?'Choose Google account':'Connect Google Sheets';
+    show(notice,!google.enabled);
+    show(disconnect,google.enabled);
+    show(published,google.enabled);
+  }
+  function stop() {
+    active?.abort();
+    active=null;
+    trigger.removeAttribute('aria-busy');
+  }
+  function reset(focus=false) {
+    stop();
+    status.replaceChildren();
+    show(panel,false);
+    trigger.setAttribute('aria-expanded','false');
+    if(focus) trigger.focus({preventScroll:true});
+  }
+  async function run(source,read) {
+    stop();
+    const job=active=new AbortController();
+    const local=source==='CSV', live=source==='Google Sheets';
+    const expire=()=>job.abort();
+    let timer=setTimeout(expire,live?120000:12000);
+    trigger.setAttribute('aria-busy','true');
+    if(status.contains(document.activeElement)) trigger.focus({preventScroll:true});
+    status.textContent=live?'Connecting to Google…':local?'Reading CSV…':'Checking the published list…';
+    try {
+      const result=await read(job.signal,()=>{
+        job.signal.throwIfAborted();
+        clearTimeout(timer);
+        timer=setTimeout(expire,12000);
+        status.textContent='Reading this trip’s packing tab…';
+      });
+      if(job!==active) return;
+      job.signal.throwIfAborted();
+      const count=result.groups.reduce((n,g)=>n+g.items.length,0);
+      if(live) {
+        replace(result,source);
+        imported=source;
+        controls();
+        const time=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+        status.textContent='Updated from Google Sheets at '+time+' · '+count+' items in this tab.';
+        return;
+      }
+      // A valid encrypted response proves identity, not chronological order.
+      // A CSV carries the visible title but no verifiable workbook ID.
+      if(!local && !imported && result.title===pack.title &&
+         JSON.stringify(result.groups)===JSON.stringify(pack.groups)) {
+        status.textContent='No changes to the published list.';
+        return;
+      }
+      status.textContent=local?
+        'The title matches, but the CSV can’t confirm which Sheet it came from. ':
+        'Published copy differs. It may be older. ';
+      const apply=button('text-link',(local?'Use CSV':'Use published copy')+' ('+count+' items)',()=>{
+        trigger.focus({preventScroll:true});
+        replace(result,source);
+        imported=source;
+        controls();
+        status.textContent=local?'CSV loaded for this tab.':'Published copy loaded.';
+      });
+      status.append(apply);
+    } catch(error) {
+      if(job!==active) return;
+      if(live) {
+        const why=job.signal.aborted?'Google timed out.':error instanceof PackingAccessError?
+          error.message:'Couldn’t reach Google Sheets. Try connecting again.';
+        status.textContent=why+' List unchanged.';
+      } else status.textContent=local?
+        'List unchanged. Choose the complete CSV for this trip and check its title and columns.':
+        'Couldn’t reach the published list. Your list is unchanged.';
+    } finally {
+      clearTimeout(timer);
+      if(job===active) stop();
+    }
+  }
+  function open() {
+    google.reconcile();
+    if(google.enabled && active) return;
+    if(!panel.hidden && !google.enabled) return reset(true);
+    trigger.setAttribute('aria-expanded','true');
+    show(panel,true);
+    controls();
+    if(google.enabled) direct(false);
+    else if(imported) {
+      status.textContent='Showing '+imported+' in this tab. ';
+      status.append(button('text-link','Return to published list',check));
+    } else check();
+  }
+  function direct(select) {
+    run('Google Sheets',(signal,reading)=>google.read(signal,select,reading));
+  }
+  function check() {
+    run('',async signal=>{
+      const next=await latest(signal);
+      if(next?.sheet!==pack.sheet || next.href!==pack.href || !next.groups?.length ||
+         !next.groups.every(g=>g.items.every(i=>i.heading&&i.key))) throw Error();
+      return next;
+    });
+  }
+  function load(files) {
+    run('CSV',async ()=>{
+      const [file]=files;
+      if(files.length!==1 || file.size>1024*1024 || !/\.csv$/i.test(file.name)) throw Error();
+      const csv=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      return {...pack,groups:await sheetGroups(pack,sheetRows(csv))};
+    });
+  }
+  picker.addEventListener('change',()=>{
+    if(picker.files.length) load([...picker.files]);
+    picker.value='';
+  });
+  panel.addEventListener('dragover',e=>e.preventDefault());
+  panel.addEventListener('drop',e=>{e.preventDefault();load([...e.dataTransfer.files])});
+  listenInGuide(window,'pagehide',()=>reset());
+  return {trigger,panel,reset};
+}
+
+// The sealed workbook snapshot supplies labels and initial checks. Browser changes
+// are private to an opaque per-item key. No name, item or sheet URL is stored.
+function packingList(data,dismiss,latestPacking) {
+  const pack = {...data.packing}; // Last authenticated release, separate from temporary imports.
+  const progress = attr(el('span','pack-total'),{'aria-live':'polite'});
+  const note = el('p','pack-note');
+  const checksNote='Checks stay in this browser.';
+  let storage=true;
+  note.textContent=checksNote;
+  function unavailable() {
+    storage=false;
+    note.textContent = 'Storage unavailable. Checks last until you leave this page. Use the workbook to save them.';
+  }
+  const filter = attr(el('select','pack-filter'),
+    {'aria-label':'Show packing list for'});
+  const grid=el('div','pack-grid');
+  let savedItems=new Map(), groups=[];
+  function renderGroup(group,next) {
+    const count=el('span','pack-count');
+    const checks=[];
+    const sections=[];
+    for (const item of group.items) {
+      const category=item.heading;
+      if (sections.at(-1)?.[0]!==category) sections.push([category,el('ul')]);
+      const input=attr(el('input'),{type:'checkbox',
+        'aria-label':[group.name,category,item.label].join(' · ')});
+      const key = 'travel.pack.v2.'+account.storage+'.'+item.key;
+      input.checked=item.checked;
+      const existing=savedItems.get(key);
+      if(existing && existing.input.checked!==existing.item.checked) input.checked=existing.input.checked;
+      next.set(key,{input,item});
+      try {
+        // The old live import could already have the same item under a revised label.
+        // Prefer that explicit choice once, then use the stable key across refreshes.
+        const prior=data.packingPrevious?.[item.key];
+        if(prior) {
+          const earlier='travel.pack.v2.'+account.storage+'.'+prior;
+          const choice=localStorage.getItem(earlier);
+          if(choice===(item.checked?'10':'01')) {
+            localStorage.setItem(key,choice);
+            localStorage.removeItem(earlier);
+          }
+        }
+        const saved=localStorage.getItem(key);
+        if (saved!==null) {
+          const baseline=item.checked?'1':'0';
+          if (saved===baseline+'1' || saved===baseline+'0') input.checked=saved[1]==='1';
+          // Reading an older baseline must not erase another tab’s override.
+        }
+      } catch { unavailable() }
+      checks.push(input);
+      input.addEventListener('change',()=>{
+        try {
+          if (input.checked===item.checked) localStorage.removeItem(key);
+          else localStorage.setItem(key,item.checked?'10':'01');
+        } catch { unavailable() }
+        update();
+      });
+      const amount=item.quantity ? el('em','pack-quantity',' · '+item.quantity) : null;
+      sections.at(-1)[1].append(el('li','',el('label','',input,el('span','pack-mark'),
+        el('span','pack-name',item.display,amount))));
+    }
+    const content=Array.from(sections,([category,list])=>
+      el('section','pack-category',el('h5','',category),list));
+    const box=el('section','pack-group',
+      el('h4','',group.name,count),
+      content,show(el('p','pack-empty','No items yet'),!checks.length));
+    return {box,count,checks};
+  }
+  function replace(next,source) {
+    const current=data.packing;
+    const selected=current.groups[filter.value]?.name;
+    const {title,groups:people}=next;
+    const items=new Map();
+    const boxes=people.map(g=>renderGroup(g,items));
+    const index=people.findIndex(g=>g.name===selected);
+    filter.replaceChildren(new Option('Everyone','all'),...people.map((g,i)=>new Option(g.name,String(i))));
+    filter.value=index<0?'all':String(index);
+    grid.replaceChildren(...boxes.map(g=>g.box));
+    groups=boxes;
+    savedItems=items;
+    data.packing=next;
+    if(!source) Object.assign(pack,next);
+    heading.querySelector('h3').textContent=title;
+    if(storage) note.textContent=(source?source+' in this tab. ':'')+checksNote;
+    advice.update();
+    update();
+  }
+  function update() {
+    let n=0, total=0;
+    groups.forEach(({box,count,checks},i)=>{
+      const active=filter.value==='all' || String(i)===filter.value;
+      box.classList.toggle('pack-other',!active);
+      const packed=checks.filter(c=>c.checked).length;
+      count.textContent=packed+' / '+checks.length;
+      if (active) { n+=packed; total+=checks.length }
+    });
+    progress.textContent=n+' of '+total+' packed';
+  }
+  function reloadChecks(only) {
+    try {
+      for (const [key,{input,item}] of savedItems) {
+        if (only && key!==only) continue;
+        const override=localStorage.getItem(key);
+        input.checked=override===(item.checked?'10':'01') ? !item.checked : item.checked;
+      }
+      update();
+    } catch { unavailable() }
+  }
+  listenInGuide(window,'storage',e=>{if(!e.key||savedItems.has(e.key)) reloadChecks(e.key)});
+  listenInGuide(window,'pageshow',()=>reloadChecks());
+  filter.addEventListener('change',update);
+  const heading=el('div','pack-head',
+    el('div','pack-title',attr(el('h3','',pack.title),{id:'packing-heading'}),
+      el('p','pack-dates',data.dates)),
+    qrLink(pack.qr,pack.href,'pack-qr','Scan to open this packing list'),
+    button('pack-print','Print all',()=>window.print()),
+    button('pack-dismiss text-link','Close',dismiss));
+  const excel=pack.sheet.split('/edit#')[0]+'/export?format=xlsx';
+  const advice=packingDrawer(data);
+  const sync=pack.sheet?packingSync(pack,latestPacking,replace):{trigger:null,panel:null,reset(){}};
+  const actions=el('div','pack-actions',filter,progress,note,sync.trigger,
+    el('div','pack-links',advice.toggle,outbound('Workbook',pack.sheet),pack.sheet?link('Excel ↓',excel):null));
+  replace(pack,'');
+  const pane=el('section','pack-pane',heading,actions,sync.panel,advice.panel,grid,
+    button('pack-close text-link','Close packing list ↑',dismiss));
+  return {pane,resetPacking:()=>{sync.reset();advice.reset()}};
+}
+
+function localDayIndex(days, now) {
+  return days.findIndex(d=> {
+    const parts = new Intl.DateTimeFormat('en-US',{timeZone:d.zone,
+      year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(now);
+    return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')===d.date;
+  });
+}
+
+function filtersFor(days) {
+  const groups=[{key:'all',label:'All days',match:()=>true}];
+  for (const field of ['locations','facets']) {
+    const labels=[...new Set(days.flatMap(d=>d[field]))];
+    labels.forEach((label,i)=>groups.push({key:field+'-'+i,label,match:d=>d[field].includes(label)}));
+  }
+  groups.push({key:'travel',label:'Travel',match:d=>d.transport});
+  return groups;
+}
+
+function guidePage(source,latestPacking) {
+  const data=source.agenda?{...source,...agendaView(source,source.agenda)}:source;
+  document.title=data.browserTitle;
+  const days=data.days;
+  activeReview={source,data,review:[]};
+  const urlRoot=new URL('/travel/'+location.pathname.split('/')[2]+'/',location.origin);
+  const keys=days.map(d=>keyOf(d.date));
+  const routes=keys.map((key,i)=>keys.indexOf(key)===keys.lastIndexOf(key)?key:days[i].date);
+  const address=i=>new URL(i===null?'':routes[i],urlRoot).href;
+  const legacy = new Map();
+  days.forEach((d,i)=>{
+    for(const id of [...d.legacy,'day-'+d.date,routes[i]]) legacy.set(id.toLowerCase(),i);
+  });
+  const groups=filtersFor(days);
+  const status=attr(el('div','toast'),{role:'status'});
+  let timer;
+  function notify(text) {
+    clearTimeout(timer);
+    status.textContent=text;
+    timer=setTimeout(()=>{status.textContent='';},2800);
+  }
+  const packing=link('Packing List',urlRoot.pathname+'packing');
+  let packingStatus='closed', packingEntry=null;
+  const overlay=dialogs(data,onPackingClose,latestPacking);
+  const route=journey(data);
+  function makeRow(d,i) {
+    const pins=data.places.filter(p=>p.dates.includes(d.date) || (data.agenda && !p.date));
+    const actions=dayActions(d,pins,e=>overlay.open('map',e.currentTarget,pins),
+      e=>overlay.open('stays',e.currentTarget,pins));
+    const row=dayHeader(d,()=>select(i===selected?null:i),
+      kind=>kind==='share'?inviteForDay(address(i)):deliver(kind,d,address(i),notify),select,actions);
+    const previous=days[i-1]?.locations ?? [];
+    row.root.classList.toggle('transition',d.locations.some(area=>!previous.includes(area)));
+    return row;
+  }
+  const rows=days.map(makeRow);
+  let selected=null, filter=0;
+  let current=localDayIndex(days,new Date());
+  const tabs=groups.map((group,i)=>show(attr(button('',group.label,()=>{
+    applyFilter(i);
+    if(selected!==null && rows[selected].root.hidden) select(null,false);
+    tabs[i].focus({preventScroll:true});
+  }),{'data-filter':group.key}),days.some(group.match)));
+  const count=show(attr(el('span','count'),{'aria-live':'polite','data-action':'count'}),days.length);
+  const today=attr(button('','Today',()=>{applyFilter(0);select(current);}),{'data-action':'today'});
+  function setToday() {
+    current=localDayIndex(days,new Date());
+    show(today,current!==-1);
+    rows.forEach((row,i)=>row.root.classList.toggle('current',current===i));
+  }
+  setToday();
+  listenInGuide(window,'pageshow',setToday);
+  everyInGuide(()=>{ if (!document.hidden) setToday(); },60000);
+  listenInGuide(document,'visibilitychange',()=>{if(!document.hidden)setToday();});
+  const refresh=data.agenda && !data.bookingUnavailable && data.links.sheet?itineraryRefresh(source,updateAgenda):null;
+  function tool(node,label) {
+    return attr(node,{title:label,'aria-label':label});
+  }
+  function actions(items) {
+    return items.map(([key,node])=>attr(node,{'data-action':key}));
+  }
+  const tripTools=attr(el('div','trip-tools',actions([
+    ['tripit',outbound('TripIt',data.links.tripit)],
+    ['maps',tool(link(icon('foldedMap'),data.links.maps),'Google Maps')],
+    ['sheet',tool(link(icon('workbook'),data.links.sheet),'Google Sheet')],
+    ['print',tool(button('',icon('print'),()=>window.print()),'Print')],
+    ...(refresh?[['refresh',refresh.trigger]]:[])
+  ])),{role:'group','aria-label':'Trip tools'});
+  const strip=show(el('div','tab-strip',tabs[0],today,tabs.slice(1)),days.length);
+  const toolbar=attr(el('div','toolbar',actions([
+    ['map',show(button('','Map & Places',e=>overlay.open('map',e.currentTarget)),data.places.length)],
+    ['stays',show(button('','Stays & Meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
+    ['packing',packing]
+  ])),{role:'group','aria-label':'Guide sections'});
+  const nav=attr(el('nav','filters',toolbar,strip,el('div','trip-actions',count,tripTools)),
+    {'aria-label':'Guide sections, itinerary filters and trip tools'});
+  const itinerary=show(attr(el('section','itinerary',rows.map(row=>row.root)),
+    {'aria-label':'Daily itinerary'}),days.length);
+  const main=attr(el('main','',nav,refresh?.panel,route.root,noticeList(data.notices,'notices'),itinerary,
+    compareOptions(data),resources(data)),{id:'main',tabindex:-1});
+  const downloads=show(el('div','references',
+    button('text-link','Places CSV',()=>downloadPlaces(data.places,'csv')),
+    show(button('text-link','Places KML',()=>downloadPlaces(data.places,'kml')),data.places.some(p=>p.lat!==null))
+  ),data.places.length);
+  function updateAgenda(next) {
+    if(overlay.host.open) throw new PackingAccessError('Close the open dialog before refreshing.');
+    const old={...data};
+    let rebuilt;
+    try {
+      Object.assign(data,next);
+      rebuilt=next.days.map(makeRow);
+    } catch(error) {
+      Object.assign(data,old);
+      throw error;
+    }
+    days.splice(0,days.length,...next.days);
+    data.days=days;
+    rows.splice(0,rows.length,...rebuilt);
+    itinerary.replaceChildren(...rows.map(row=>row.root));
+    updateTripReviews(source,data);
+    show(tabs.at(-1),days.some(groups.at(-1).match));
+    show(toolbar.querySelector('[data-action=stays]'),data.lodging.length||data.meals.length);
+    show(downloads.lastElementChild,data.places.some(p=>p.lat!==null));
+    applyFilter(tabs[filter].hidden || selected!==null && !groups[filter].match(days[selected])?0:filter);
+    if(selected!==null) rows[selected].expanded(true);
+    setToday();
+  }
+  const credits=show(el('details','',el('summary','','Sources & credits'),stack(data.credits)),data.credits.length);
+  const iconCredit=link('Link icon by th studio · Flaticon','https://www.flaticon.com/free-icon/link_2990159','icon-credit');
+  const footer=el('footer','',downloads,credits,link('Back to top ↑','#top'),iconCredit);
+  document.body.replaceChildren(link('Skip to content','#main','skip'),hero(data),main,footer,overlay.host,status);
+  history.scrollRestoration='manual';
+  function applyFilter(index) {
+    filter=index;
+    tabs.forEach((node,i)=>node.setAttribute('aria-pressed',String(i===filter)));
+    let n=0;
+    for(const row of rows) {
+      const match=groups[filter].match(row.day);
+      show(row.root,match);
+      if(match)n++;
+    }
+    count.textContent=n+(n===1?' day':' days');
+    show(route.root,!filter && route.available);
+  }
+  function position(i) {
+    if (i===null || rows[i].root.hidden) return;
+    const row=rows[i];
+    row.fold.focus({preventScroll:true});
+    row.root.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  function select(index,focus=true,mode='push') {
+    const old=selected;
+    if(index!==null && rows[index].root.hidden) applyFilter(0);
+    if(old!==null) rows[old].expanded(false);
+    selected=index;
+    if(selected!==null) rows[selected].expanded(true);
+    const url=address(selected);
+    if(mode!=='preserve' && location.href!==url) {
+      if(mode==='push') history.pushState(null,'',url);
+      else history.replaceState(null,'',url);
+    }
+    if(focus) position(selected??old);
+  }
+  const packingDay=state=>state?.packingDate ? legacy.get('day-'+state.packingDate)??null : null;
+  // A directory redirect can discard history.state and turn Back/Forward
+  // into full page loads. Carry only this entry's return context across it.
+  const packingKey='travel:packing:'+account.storage+':'+urlRoot.pathname;
+  listenInGuide(window,'pagehide',()=>{
+    if(packingStatus==='closed') return;
+    try {
+      sessionStorage.setItem(packingKey,JSON.stringify(packingEntry));
+    } catch {}
+  });
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(packingKey));
+    const navType=performance.getEntriesByType('navigation')[0]?.type;
+    if(location.href===packing.href) {
+      sessionStorage.removeItem(packingKey);
+      if(saved && !history.state && (navType==='reload' || navType==='back_forward')) {
+        history.replaceState(saved,'',packing.href);
+      }
+    } else if(navType==='back_forward' && saved?.packingBack && location.href===address(packingDay(saved))) {
+      packingStatus='closing';
+    }
+  } catch {}
+  function onPackingClose() {
+    if(packingStatus!=='open' || overlay.host.open || location.href!==packing.href) return;
+    if(packingEntry?.packingBack) {
+      // Rapid Back, Forward, Escape can queue two close events before popstate.
+      packingStatus='closing';
+      history.back();
+    } else {
+      // Direct links have no known previous guide entry.
+      packingStatus='closed';
+      select(selected,false,'replace');
+      packing.focus();
+    }
+  }
+  function restore() {
+    const clean=s=>s.replace(/\/?index\.html$/,'').replace(/\/$/,'').toLowerCase();
+    const path=clean(location.pathname.slice(urlRoot.pathname.length));
+    const key=clean(location.hash.slice(1))||path;
+    const isDialog=['map','stays','packing'].includes(key);
+    const leavingPacking=packingStatus!=='closed' && key!=='packing';
+    packingStatus=key==='packing'?'open':'closed';
+    if (overlay.host.open && (!isDialog || overlay.host.dataset.pane!==key)) overlay.dismiss();
+    if(legacy.has(key)) select(legacy.get(key),!leavingPacking,'replace');
+    else if(isDialog) {
+      if(key==='packing') {
+        // Keep the full date across reloads, even for repeated month/day routes.
+        const index=path==='packing' ? packingDay(history.state) : legacy.get(path)??null;
+        packingEntry={packingDate:days[index]?.date,packingBack:path==='packing' && !!history.state?.packingBack};
+        if(selected!==index) select(index,false,'preserve');
+        if(location.href!==packing.href) history.replaceState(packingEntry,'',packing.href);
+      } else if (legacy.has(path) && selected!==legacy.get(path)) select(legacy.get(path),false,'preserve');
+      if (!overlay.host.open) overlay.open(key,toolbar.querySelector('[data-action='+key+']'));
+    } else if(!key || /^[a-z]{3}\d{1,2}$/.test(key)) {
+      select(null,!leavingPacking,'replace');
+    }
+    if(leavingPacking && !isDialog) packing.focus();
+  }
+  applyFilter(0);
+  listenInGuide(window,'popstate',restore);
+  listenInGuide(window,'hashchange',restore);
+  listenInGuide(document,'click',event=>{
+    const anchor=event.target.closest('a[href^="#"],a[data-action="packing"]');
+    if(!anchor)return;
+    const key=anchor.hash.slice(1);
+    if(anchor===packing || key==='packing'){
+      if (event.defaultPrevented || event.button!==0 || event.altKey||event.metaKey||event.ctrlKey||event.shiftKey) return;
+      event.preventDefault();
+      if(location.href!==packing.href) {
+        history.pushState({packingDate:days[selected]?.date,packingBack:true},'',packing.href);
+      }
+      restore();
+      return;
+    }
+    if (legacy.has(key)) {
+      event.preventDefault();
+      overlay.dismiss();
+      select(legacy.get(key));
+    } else if(key==='stays'||key==='map') {
+      event.preventDefault();
+      overlay.open(key,anchor);
+    } else {
+      const target=document.getElementById(key);
+      if(target) {
+        event.preventDefault();
+        target.tabIndex=-1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'start'});
+      }
+    }
+  });
+  restore();
+  const first=document.activeElement===packing ? null : selected;
+  document.fonts.ready.then(()=>{if(first!==null && first===selected && !overlay.host.open) position(first);});
+}
+
+// The access service decides who can view each model. A URL carries no grant.
+const apiOrigin=document.querySelector('meta[name="travel-api"]')?.content||location.origin;
+const homeTitle=document.title;
+function scopeOf(url) {
+  if(privateTripPage(url))return '*';
+  const slug=url.pathname.split('/')[2];
+  return !slug || slug==='index.html'?'*':slug;
+}
+let requested=scopeOf(location);
+let guideLife, navigation;
+const ticket=location.hash.match(/^#invitation=([\w-]{40,80})$/)?.[1]||'';
+if(ticket) history.replaceState(null,'',location.pathname+location.search);
+let account;
+let pendingTicket=ticket;
+const siteTitle='Kibera Family Travel';
+async function accessRequest(action,data={},signal) {
+  const deadline=AbortSignal.timeout(22000);
+  const response=await fetch(apiOrigin+'/travel/api/'+action,{
+    method:'POST',headers:{'Content-Type':'application/json','X-Travel':'1'},
+    body:JSON.stringify(data),credentials:'include',cache:'no-store',redirect:'error',
+    signal:signal?AbortSignal.any([signal,deadline]):deadline
+  });
+  if(!response.ok) {
+    const error=new Error();
+    error.status=response.status;
+    if(response.status===400 || response.status===409) error.reason=(await response.json().catch(()=>({})))?.reason;
+    throw error;
+  }
+  return response.json();
+}
+
+function invalidate() {
+  cancelNavigation();
+  guideLife?.abort();
+  document.body.className='locked';
+  document.body.replaceChildren();
+  if(pendingTicket)history.replaceState(null,'',location.pathname+location.search+'#invitation='+pendingTicket);
+  location.reload();
+}
+
+async function logout() {
+  cancelNavigation();
+  try {
+    await accessRequest('logout');
+    window.google?.accounts?.id?.disableAutoSelect();
+    invalidate();
+  } catch {
+    window.alert('Could not sign out. Reconnect and try again.');
+  }
+}
+
+function peopleIcon() {
+  const ns='http://www.w3.org/2000/svg';
+  const svg=attr(document.createElementNS(ns,'svg'),{width:20,height:20,
+    viewBox:'0 0 24 24','aria-hidden':'true',fill:'none',stroke:'currentColor',
+    'stroke-width':1.8,'stroke-linecap':'round'});
+  svg.append(attr(document.createElementNS(ns,'path'),{d:
+    'M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'}));
+  return svg;
+}
+
+function inviteForDay(url) {
+  if(!account?.manager) return;
+  const day=new URL(url).pathname.split('/').filter(Boolean)[2];
+  sharing(requested,day);
+}
+
+function gmailPermission() {
+  // Ask the manager only after an explicit invite or resend. No mail token is persisted.
+  return new Promise((resolve,reject)=>{
+    const scope='https://www.googleapis.com/auth/gmail.send';
+    const failure=()=>reject(Object.assign(new Error(),{status:422}));
+    try {
+      const sender=window.google.accounts.oauth2.initTokenClient({
+        client_id:packingGoogleClient,scope:'openid email '+scope,
+        include_granted_scopes:false,login_hint:account.email,prompt:'',
+        callback:result=>{
+          if(result?.error || typeof result?.access_token!=='string' || !result.access_token ||
+              result.token_type?.toLowerCase()!=='bearer' || !result.scope?.split(/\s+/).includes(scope))return failure();
+          resolve(result.access_token);
+        },error_callback:failure
+      });
+      sender.requestAccessToken();
+    } catch { failure() }
+  });
+}
+
+// One person can have both a direct invitation and an all-trips invitation.
+// Preserve each status and count the person only once if either is accepted.
+let viewerRevision=0;
+async function sharingRoster(scope,signal) {
+  const badge=scope===requested && document.querySelector('.access-count');
+  const revision=badge && ++viewerRevision;
+  const {managers,people,today,defaultThrough}=await accessRequest('people',{scope},signal);
+  const guests=new Map();
+  for(const grant of people) {
+    if(managers.includes(grant.email))continue;
+    if(!guests.has(grant.email))guests.set(grant.email,{});
+    guests.get(grant.email)[grant.scope===scope?'direct':'inherited']=grant;
+  }
+  const accepted=grant=>grant && !grant.pending && !grant.expired;
+  const viewers=[...guests.values()].filter(g=>accepted(g.direct) || accepted(g.inherited)).length;
+  const total=viewers+(viewers===1?' viewer':' viewers');
+  if(badge?.isConnected && revision===viewerRevision) {
+    badge.textContent=String(viewers);
+    badge.hidden=false;
+    badge.parentElement.setAttribute('aria-label','Share trip, '+total);
+    badge.parentElement.title=total+' with accepted access';
+  }
+  return {managers,guests,total,today,defaultThrough};
+}
+
+function refreshViewerCount() {
+  if(account?.manager && requested!=='*') {
+    // Leave sharing available if the optional count cannot be fetched.
+    sharingRoster(requested,guideLife.signal).catch(()=>{});
+  }
+}
+
+function grantLabel(label,grant) {
+  const status=grant.accessExpired?'Access expired':grant.expired?'Invite expired':grant.pending?'Invited':'Accepted';
+  const until=grant.through && new Date(grant.through+'T12:00:00Z').toLocaleDateString('en-US',
+    {timeZone:'UTC',month:'short',day:'numeric',year:'numeric'});
+  return el('small','',label+' · ',el('span',status==='Accepted'?'access-accepted':'',status),
+    until?(grant.accessExpired?' · Ended ':' · Through ')+until:'');
+}
+
+function sharing(scope,day='') {
+  if(!account?.manager || document.querySelector('.access-share'))return;
+  const all=scope==='*';
+  const destination=all?siteTitle:document.querySelector('header.hero h1')?.textContent||'This trip';
+  const header=attr(el('h2','',all?'Share all trips':'Share this trip'),{id:'access-title'});
+  const dialog=attr(el('dialog','access-share'),{'aria-labelledby':'access-title'});
+  const close=button('text-link','Close',()=>dialog.close());
+  const choice=el('p','access-destination',destination);
+  const date=day && document.querySelector('time[datetime="'+day+'"]')?.textContent;
+  const label=date || (day && day.replace(/^([a-z])([a-z]+)([0-9]+)$/,(_,a,b,d)=>a.toUpperCase()+b+' '+d));
+  const description=all?'Includes every current and future trip. The source Sheets stay private.':
+    day?'The link opens '+label+' and gives access to the entire trip. The source Sheets stay private.':
+    'Includes this guide and its packing list. The source Sheets stay private.';
+  const email=attr(el('input'),{type:'email',autocomplete:'off',required:'',maxlength:254,
+    placeholder:'Google account email','aria-label':'Google account email'});
+  const send=attr(el('button','access-send','Send invite'),{type:'submit'});
+  const form=el('form','invite-form',email,send);
+  const through=all?null:attr(el('input','access-date'),{type:'date',required:'','aria-label':'Access through'});
+  const duration=all?el('p','access-ongoing','Access continues until you remove it.'):
+    el('label','access-duration','Access through',through,el('span','','Pacific time'));
+  let datesReady=all;
+  if(through)through.disabled=send.disabled=true;
+  const senderNote=el('p','access-sender','Sent from '+account.email+' with your Gmail permission.');
+  const status=attr(el('p','access-status'),{role:'status'});
+  const list=el('div','access-list');
+  const summary=el('span','access-total');
+  const openSite=button('text-link access-all','Manage all trips',()=>{
+    dialog.addEventListener('close',()=>sharing('*'),{once:true});
+    dialog.close();
+  });
+  dialog.append(el('div','dialog-head',header,close),choice,el('p','access-description',description),
+    duration,form,senderNote,status,el('h3','','People with access',summary),list);
+  if(!all)dialog.append(openSite);
+  let busy=false;
+  let mailReady=Boolean(window.google?.accounts?.oauth2?.initTokenClient);
+  if(!mailReady) {
+    send.disabled=true;
+    googleLibrary(new AbortController().signal).then(()=>{
+      mailReady=true;
+      if(!busy && datesReady)send.disabled=false;
+    }).catch(()=>{senderNote.textContent='Gmail is unavailable. Reopen sharing to try again.'});
+  }
+  function person(mail,label,action) {
+    return el('div','access-person',el('span','access-avatar',mail[0].toUpperCase()),
+      el('div','',el('span','',mail),label),action||null);
+  }
+  function addEditor(row,mail,grant) {
+    const container=row.querySelector('div');
+    const edit=attr(button('text-link access-edit','Edit date',()=>{
+      if(busy)return;
+      const field=attr(el('input','access-date'),{type:'date',min:through.min,required:'',
+        value:grant.through,'aria-label':'Access through for '+mail});
+      const editor=el('div','access-editor',field,
+        button('text-link','Save',()=>{
+          if(field.reportValidity())run('expiry',mail,{previous:grant.through,through:field.value});
+        }),
+        button('text-link','Cancel',()=>{editor.remove();edit.hidden=false;edit.focus()}));
+      edit.hidden=true;
+      container.append(editor);
+      field.focus();
+    }),{'aria-label':'Edit access end date for '+mail});
+    container.append(edit);
+  }
+  let revision=0;
+  async function sync() {
+    const current=++revision;
+    const {managers,guests,total,today,defaultThrough}=await sharingRoster(scope,guideLife.signal);
+    if(current!==revision || !dialog.open)return;
+    if(through) {
+      if(!today)throw Error('Missing access dates');
+      through.min=today;
+      through.defaultValue=defaultThrough||'';
+      if(!datesReady || !through.value || through.value<today)through.value=through.defaultValue;
+      datesReady=true;
+      through.disabled=busy;
+      send.disabled=busy || !mailReady;
+    }
+    summary.textContent=total;
+    list.replaceChildren(...managers.map(mail=>person(mail,el('small','','Manager · All trips'))));
+    for(const [mail,{direct,inherited}] of guests) {
+      const remove=attr(button('access-x','×',async()=>{
+        if(busy)return;
+        const detail=inherited && !inherited.pending && !inherited.expired?' They will still have access through all trips.':
+          all?' Any separate trip invitations will still apply.':'';
+        if(!window.confirm('Remove '+mail+' from '+(all?'all trips':'this trip')+'?'+detail)) return;
+        await run('revoke',mail);
+      }),{'aria-label':'Remove '+mail+' from '+(all?'all trips':'this trip')});
+      const labels=[];
+      if(direct)labels.push(grantLabel(all?'All trips':'This trip',direct));
+      if(inherited)labels.push(grantLabel('Via all trips',inherited));
+      const row=person(mail,labels,direct?remove:null);
+      if(direct?.expired) {
+        row.querySelector('div').append(button('text-link access-resend',direct.accessExpired?'Invite again':'Resend',()=>{
+          if(all)return run('invite',mail);
+          email.value=mail;
+          through.value=direct.through>=today?direct.through:through.defaultValue;
+          status.textContent='Check the date, then send the invitation.';
+          through.focus();
+        }));
+      } else if(through && direct?.through) addEditor(row,mail,direct);
+      list.append(row);
+    }
+  }
+  async function run(action,mail,dates={}) {
+    if(busy || (action==='invite' && (!mailReady || !datesReady || (through && !through.reportValidity()))))return;
+    if(through)through.disabled=true;
+    busy=true;
+    send.disabled=email.disabled=true;
+    status.textContent=action==='invite'?'Waiting for Gmail permission…':'Updating access…';
+    try {
+      const data={scope,email:mail,day,...dates};
+      if(action==='invite'){
+        if(through)data.through=through.value;
+        data.gmailToken=await gmailPermission();
+        if(!dialog.isConnected || !dialog.open)return;
+        status.textContent='Sending invitation…';
+      }
+      await accessRequest(action,data);
+      if(all && requested!=='*')refreshViewerCount();
+      if(action==='invite') {
+        email.value='';
+        if(through)through.value=through.defaultValue;
+      }
+      status.textContent=action==='invite'?'Invitation sent to '+mail+'.':'Access updated for '+mail+'.';
+      try { await sync() }
+      catch { status.textContent+=' Reopen sharing to refresh the list.' }
+    } catch(e) {
+      if(e.status===401 || e.status===403) return invalidate();
+      if(e.reason==='invalid_date') {
+        status.textContent='Choose today or a later date in Pacific time.';
+        return;
+      }
+      if(e.status===409 && e.reason==='sharing_changed') {
+        status.textContent='Sharing changed. Check the current list below.';
+        try { await sync() }
+        catch { status.textContent='Sharing changed. Reopen sharing to refresh the list.' }
+        return;
+      }
+      status.textContent=({400:'Check the email address and try again.',409:'This account already has access.',
+        422:'Use '+account.email+' and allow Gmail to send the invitation. Access is unchanged.',
+        429:'Please wait before sending another invitation.',503:'Email delivery failed. Access was left unchanged.'})[e.status]||
+        'Could not confirm the change. Reopen sharing to check access.';
+    } finally {
+      busy=false;
+      send.disabled=!mailReady || !datesReady;
+      if(through)through.disabled=!datesReady;
+      email.disabled=false;
+      if(dialog.open)email.focus();
+    }
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();run('invite',email.value.trim())});
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  list.textContent='Loading…';
+  document.body.append(dialog);
+  dialog.showModal();
+  sync().catch(()=>{list.textContent='Could not load sharing. Close and try again.'});
+}
+
+const matchedBookings=new Map();
+function venueSearch(name,address,location=''){
+  const q=[name,address||location].filter(Boolean).join(', ');
+  return q?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q):'';
+}
+const airlineCheckIn={
+  TP:'https://www.flytap.com/en-us/check-in-information',
+  SK:'https://www.flysas.com/us-en/checkin',
+  AS:'https://www.alaskaair.com/checkin',
+  UA:'https://www.united.com/en/us/checkin/',
+  OU:'https://www.croatiaairlines.com/check-in'
+};
+function onlineCheckIn(flight) {
+  const code=flight?.trim().toUpperCase().match(/^([A-Z]{2})\s*\d{1,4}\b/)?.[1];
+  return airlineCheckIn[code];
+}
+function agendaPlace(e,urls,pin){
+  // Legacy check-in tasks can still point at the airport's airline directory.
+  const carrier=/^(TAP|SAS)\s+(?:online\s+)?check[ -]?in$/i.exec(e.name.trim());
+  if(carrier && e.type==='Activity'){
+    const url=airlineCheckIn[carrier[1].toUpperCase()==='TAP'?'TP':'SK'];
+    urls.delete(e.url);
+    urls.set(url,{url,text:'Online check-in'});
+    return;
+  }
+  const checkIn=e.kind==='Air'&&onlineCheckIn(e.name);
+  if(checkIn)urls.set(checkIn,{url:checkIn,text:'Online check-in'});
+  for(const url of urls.keys())if(/^https?:\/\/(?:[\w-]+\.)*tripit\.com(?:[/?#]|$)/i.test(url))urls.delete(url);
+  // Preserve the venue's own site, source links and existing listing when available.
+  const maps=[...urls.keys()].filter(u=>!u.includes('/maps/dir/')&&/^https?:\/\/(?:(?:www\.)?google\.com\/maps(?:\/|\?|$)|maps\.google\.com\/|maps\.app\.goo\.gl\/|goo\.gl\/maps|(?:www\.)?openstreetmap\.org\/)/i.test(u));
+  const exact=maps.find(u=>/^https:\/\/(?:(?:www\.)?google\.com\/maps\/place\/|maps\.app\.goo\.gl\/|goo\.gl\/maps)/i.test(u)||/[?&]query_place_id=/.test(u));
+  const title=e.name.split(' · ');
+  const name=/^(check in|check out|pick up|return)$/i.test(title[0])?title[1]:title[0];
+  const where=[e.town,e.country].filter(Boolean).join(', ');
+  const coords=Number.isFinite(e.lat)&&Number.isFinite(e.lon)?e.lat+','+e.lon:'';
+  const search=e.type==='Transportation'&&coords&&!e.address?venueSearch('',coords):
+    venueSearch(name,e.address,where||coords);
+  const map=pin?.url||exact||((e.address||coords||maps.length)?search:'');
+  if(!map)return;
+  for(const url of maps)urls.delete(url);
+  urls.set(map,{url:map,text:'Google Maps'});
+}
+function bookingSources(entries){
+  return show(el('div','references',entries.map(r=>r.url?.startsWith('https://')?
+    outbound(r.text,r.url):link(r.text,r.url))),entries.length);
+}
+function bookingSchedule(source,rows) {
+  if(!source.bookingBaseline)return rows;
+  // Use the sheet for plans and notes. Only the service can confirm a booking.
+  const live=new Map(source.agenda.map(e=>[e.id,e]));
+  return rows.map(row=>{
+    const current=live.get(row.id);
+    if(!current||!Object.hasOwn(source.bookingBaseline,row.id))
+      return row.status==='Booked'?{...row,status:'Planned'}:row;
+    const next={...row,status:current.status};
+    for(const k of ['date','start','endDate','end','zone','endZone'])next[k]=current[k];
+    return next;
+  });
+}
+function bookDate(d){
+  return d?new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'';
+}
+function bookTime(mins){
+  return [mins>=60?Math.floor(mins/60)+'h':'',mins%60?mins%60+'m':''].filter(Boolean).join(' ');
+}
+function bookLine(record) {
+  const {data:b,connection:c}=record;
+  const live=record.live&&!record.live.stale?record.live:{};
+  const info=b.details||{};
+  if(c){
+    const gate=live.gate||info.gate;
+    return [b.origin+' '+b.start+' → '+b.destination+' '+b.end+(b.endDate&&b.endDate!==b.date?' '+bookDate(b.endDate):''),
+      gate?'Gate '+gate:'',b.minutes?bookTime(b.minutes):'',
+      c.onward&&c.minutes>0?bookTime(c.minutes)+' in '+b.destination+' · '+(c.possible?'Possible connection to ':'Then ')+c.onward:''].filter(Boolean).join(' · ');
+  }
+  const stay=b.type==='Lodging',car=b.type==='Car Rental';
+  if(stay||car)return [stay?'Check in':'Pick up',bookDate(b.date),b.start,' · ',stay?'Check out':'Return',bookDate(b.endDate),b.end,
+    info.nights?' · '+info.nights+(info.nights===1?' night':' nights'):''].filter(Boolean).join(' ').replace(/ +/g,' ');
+  return [bookDate(b.date),[b.start,b.end].filter(Boolean).join(' – '),b.place?.address].filter(Boolean).join(' · ');
+}
+function bookPanel(panel){
+  const signal=guideLife.signal;
+  const dispose=()=>panel.remove();
+  signal.addEventListener('abort',dispose,{once:true});
+  panel.addEventListener('close',()=>{dispose();signal.removeEventListener('abort',dispose);},{once:true});
+  document.body.append(panel);
+  panel.showModal();
+}
+let activeReview;
+function reviewBadge() {
+  return el('strong','review-badge',icon('review'),'REVIEW');
+}
+function reviewNotice(parts) {
+  return typeof parts[0]==='string' && /^\s*(?:RECONFIRM|ACTION|REVIEW)\b/i.test(parts[0]);
+}
+function dayWarnings(day) {
+  const notes=day.notices.filter(line=>!reviewNotice(line));
+  return attr(el('div','day-advice',el('div','review-day'),noticeList(notes,'warnings')),{'data-review-date':day.date});
+}
+function updateTripReviews(source,data) {
+  activeReview={source,data,review:activeReview?.review||[]};
+  drawReviews();
+}
+function drawReviews() {
+  if(!activeReview)return;
+  const {source,data,review}=activeReview;
+  const manager=account.manager;
+  const sheet=source.links.sheet;
+  const rows=new Map((data.places||[]).map(e=>[e.id,e]));
+  const entries=[];
+  const dated=new Map(data.days.map(day=>[day.date,day]));
+  function actions(parts,day) {
+    const target=parts.find(x=>x?.text==='Sheet row');
+    const match=sheet&&target?.url?.startsWith(sheet+'&range=')&&target.url.slice(sheet.length).match(/^&range=A(\d+):X(\d+)$/);
+    const links=[];
+    if(manager && match) {
+      const keys=source.agenda.slice(+match[1]-2,+match[2]-1).map(e=>e.id);
+      const locations=keys.map(k=>rows.get(k)).filter(Boolean);
+      const seen=new Set();
+      for(const e of locations) {
+        const b=matchedBookings.get(e.id);
+        const dest=b?.path || (Number.isInteger(e.row)?sheet+'&range=A'+e.row+':X'+e.row:'');
+        if(!dest||seen.has(dest))continue;
+        seen.add(dest);
+        links.push({label:b?'BookBot':'Sheet',dest,name:e.name});
+      }
+    }
+    if(links.length>1 && links.every(l=>l.label==='Sheet') && match) {
+      const positions=links.map(l=>Number(l.dest.match(/&range=A(\d+)/)[1]));
+      if(Math.max(...positions)-Math.min(...positions)+1===positions.length)
+        return [{label:'Sheet',dest:sheet+'&range=A'+Math.min(...positions)+':X'+Math.max(...positions),name:day.title}];
+    }
+    if(manager && !links.length && day.sheet)links.push({label:'Sheet',dest:day.sheet,name:day.title});
+    return links;
+  }
+  for(const day of data.days) {
+    for(const line of day.notices.filter(reviewNotice)) {
+      const body=line.filter(x=>x?.text!=='Sheet row');
+      body[0]=body[0].replace(/^\s*(?:REVIEW|ACTION|RECONFIRM)\s*(?:[·:\u2014-]\s*)?/i,'');
+      entries.push({date:day.date,body,links:actions(line,day)});
+    }
+  }
+  for(const r of review) {
+    entries.push({date:r.date||'',body:[r.name||'Review booking'],pending:true,
+       links:[{label:'BookBot',dest:r.path,name:r.name||'Pending booking'}]});
+  }
+  entries.sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+  function item(entry,top) {
+    const {date,body,links,pending}=entry;
+    const label=top?el('span','review-date',date?bookDate(date):'Undated'):reviewBadge();
+    const destinations=el('div','review-where');
+    for(const {label,dest,name} of links) {
+      const a=link([icon(label==='BookBot'?'bookbot':'workbook'),label,attr(el('span','','↗'),{'aria-hidden':'true'})],
+        dest,'review-dest'+(top&&pending?' book-review':''));
+      attr(a,{title:name,'aria-label':'Review '+name+' in '+label});
+      if(dest.startsWith('/'))a.lastElementChild.textContent='→';
+      destinations.append(a);
+    }
+    return el('div','review-entry',label,el('div','review-text',rich(body)),links.length?destinations:null);
+  }
+  for(const holder of document.querySelectorAll('#main [data-review-date]')) {
+    const day=holder.dataset.reviewDate;
+    const slot=holder.querySelector('.review-day');
+    slot.replaceChildren(...entries.filter(e=>e.date===day && dated.has(day)).map(e=>item(e,false)));
+    syncLinks(slot);
+  }
+  document.querySelector('#main .review-summary')?.remove();
+  if(!manager||!entries.length)return;
+  const summary=document.querySelector('#main .book-summary');
+  const panel=attr(el('section','review-summary',
+    el('div','review-heading',reviewBadge(),el('span','',entries.length+' to review')),
+    entries.map(e=>item(e,true))),{'aria-label':'Items to review'});
+  if(summary)summary.prepend(panel);
+  else document.querySelector('#main .filters')?.after(panel);
+}
+
+function bookSummary(bookings,review){
+  const labels={'Flight':['flight','flights'],'Lodging':['stay','stays'],'Car Rental':['rental','rentals'],
+    'Transportation':['transfer','transfers'],'Restaurant':['meal','meals']};
+  const types=[...new Set(bookings.map(r=>r.data.type))];
+  const groups=[...Object.keys(labels).filter(k=>types.includes(k)),...types.filter(k=>!Object.hasOwn(labels,k))].map(k=>{
+    const count=bookings.filter(r=>r.data.type===k).length;
+    return {type:k,label:count+' '+(labels[k]?.[count===1?0:1]||k)};
+  });
+  const total=bookings.length+(bookings.length===1?' booking':' bookings');
+  const reviewLink=r=>r.path;
+  function directory(filter){
+    const panel=attr(el('dialog','book-dialog book-index'),{'aria-labelledby':'book-heading'});
+    const tabs=attr(el('div','book-tabs'),{role:'group','aria-label':'Booking type'});
+    const list=attr(el('div','book-list'),{'aria-live':'polite'});
+    function select(type){
+      [...tabs.children].forEach(node=>node.setAttribute('aria-pressed',String(node.dataset.type===type)));
+      list.replaceChildren();
+      if(type==='review'){
+        for(const r of review)list.append(link([el('small','',bookDate(r.date)),el('strong','',r.name||'Review details'),
+          el('span','','Review in BookBot →')],reviewLink(r),'book-item'));
+      } else {
+        for(const record of bookings){
+          const b=record.data;
+          if(type&&b.type!==type)continue;
+          const label=[bookDate(b.date),b.type,record.rows?.length?'':'Not on itinerary'].filter(Boolean).join(' · ');
+          list.append(attr(button('book-item',[el('small','',label),el('strong','',b.name),
+            el('span','',bookLine(record))],()=>bookingDialog(record)),{'aria-haspopup':'dialog'}));
+        }
+        if(!list.children.length)list.append(el('p','','No confirmed bookings yet.'));
+      }
+      panel.scrollTop=0;
+    }
+    for(const group of [{type:'',label:'All '+bookings.length},...groups,...(review.length?[{type:'review',label:'Review '+review.length}]:[])])
+      tabs.append(attr(button('',group.label,()=>select(group.type)),{'data-type':group.type}));
+    panel.append(el('div','book-top',el('span','book-brand',icon('bookbot'),'BookBot · Managers only'),button('book-close','Close',()=>panel.close())),
+      attr(el('h2','','Trip bookings'),{id:'book-heading'}),el('p','','All times are local.'),tabs,list);
+    select(filter);
+    bookPanel(panel);
+  }
+  const box=attr(el('section','book-summary',
+    el('div','book-total',el('strong','book-brand',icon('bookbot'),'BookBot · '+total),el('span','',groups.map(g=>g.label).join(' · '))),
+    attr(button('book-link','View bookings',()=>directory('')),{'aria-haspopup':'dialog'})),{'aria-label':'Trip bookings'});
+  document.querySelector('#main .filters')?.after(box);
+}
+async function loadBookings(scope,signal,source) {
+  try {
+    const {bookings,review=[]}=await accessRequest('ri/guide',{scope},signal);
+    if(signal.aborted || scope!==requested || !account.manager)return;
+    signal.addEventListener('abort',()=>matchedBookings.clear(),{once:true});
+    for(const booking of bookings){
+      matchedBookings.set(booking.id,booking);
+      for(const key of booking.rows||[booking.row])if(key)matchedBookings.set(key,booking);
+    }
+    if(source.bookingBaseline)bookSummary(bookings.sort((a,b)=>
+      [a.data.date,a.data.start,a.data.name].join(' ').localeCompare([b.data.date,b.data.start,b.data.name].join(' '))),review);
+    if(activeReview){activeReview.review=review;drawReviews()}
+    document.querySelectorAll('.event-detail[data-event],.event-brief[data-event],.event-entry[data-event]').forEach(withBooking);
+  } catch(error) {
+    if(signal.aborted)return;
+    if(error.status===401 || error.status===403)return invalidate();
+    if(source.bookingBaseline)document.querySelector('#main .filters')?.after(
+      el('p','book-summary','Booking details unavailable. ',link('Open BookBot','/travel/reservations/')));
+  }
+}
+function withBooking(row) {
+  const b=matchedBookings.get(row.dataset.event);
+  if(!b || row.querySelector('.book-open'))return row;
+  const brief=row.matches('.event-brief');
+  const title=row.querySelector(brief?'.brief-label':'strong,h4');
+  if(!title)return row;
+  const open=button('book-open',title.textContent,()=>bookingDialog(b));
+  attr(open,{'aria-haspopup':'dialog','aria-label':'Booking details for '+title.textContent});
+  title.replaceChildren(open);
+  if(brief)return row;
+  const refs=row.querySelector('.references');
+  if(refs){
+    if(b.managed&&['Flight','Lodging','Car Rental'].includes(b.data.type))
+      refs.before(el('p','book-inline',bookLine(b)));
+    const more=button('book-more',[icon('bookbot'),el('span','','Booking details')],()=>bookingDialog(b));
+    refs.prepend(attr(more,{'aria-haspopup':'dialog',title:'Booking details from BookBot',
+      'aria-label':'Booking details from BookBot for '+b.data.name}));
+    show(refs,true);
+  }
+  return row;
+}
+function bookingDialog(record) {
+  if(!account.manager || matchedBookings.get(record.id)!==record)return;
+  const {data:b,connection:c}=record, live=record.live&&!record.live.stale?record.live:{};
+  const join=(...a)=>a.filter(Boolean).join(' · ');
+  const shortDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
+  const fieldName=k=>k.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase());
+  const airport=(terminal,gate)=>join(terminal&&'Terminal '+terminal,gate?'Gate '+gate:'Gate pending');
+  const segment=(kind,code,date,time,terminal,gate)=>el('div','book-leg',
+    el('small','',join(kind,code)),el('b','',time),el('span','',shortDate(date)),el('span','',airport(terminal,gate)));
+  const info=b.details||{};
+  const panel=attr(el('dialog','book-dialog'),{'aria-labelledby':'booking-title'});
+  const done=button('book-close','Close',()=>panel.close());
+  panel.append(el('div','book-top',el('span','book-brand',icon('bookbot'),join('BookBot','Managers only')),done),
+    attr(el('h2','',b.name),{id:'booking-title'}),el('p','',join(b.provider!==b.name?b.provider:b.type,b.minutes&&c?bookTime(b.minutes):'', 'Local times')));
+  if(record.managed && !record.rows?.length)panel.append(el('p','book-warning','This booking has no matching itinerary entry.'));
+  else if(record.match===false&&!record.managed)panel.append(el('p','book-warning','Times differ from the guide. Check the latest notice in BookBot.'));
+  if(c){
+    panel.append(el('div','book-route',
+      segment('Depart',b.origin,b.date,b.start,live.departureTerminal||info.departureTerminal,live.gate||info.gate),
+      segment('Arrive',b.destination,b.endDate,b.end,live.arrivalTerminal||info.arrivalTerminal,live.arrivalGate||info.arrivalGate)));
+    const checkIn=onlineCheckIn(info.flightNumber)||onlineCheckIn(b.name);
+    if(live.source)panel.append(el('p','',join(live.source,live.status,live.estimatedDeparture,live.estimatedArrival,
+      live.asOf?new Date(live.asOf).toLocaleString():'')));
+    if(c.onward){
+      const n=c.minutes;
+      panel.append(el('h3','',join(c.possible?'Possible connection':'Connection',c.onward)),
+        el('p','',join(n>0?Math.floor(n/60)+'h '+n%60+'m scheduled':'Flights overlap',c.estimate!=null?c.estimate+' min estimated':'',
+          'Next flight at '+c.time,airport(c.terminal,c.gate))),
+        el('p','',join(c.border,'Check the airport displays for your route and boarding cutoff.')));
+    }
+    panel.append(el('div','references',checkIn?outbound('Online check-in',checkIn):null,c.airports.flatMap(a=>[outbound(a.code+(a.official?' terminal map':' airport map'),a.map),
+      a.guide&&a.code===b.destination?outbound(a.code+' transfer guide',a.guide):null])));
+  } else {
+    const stay=b.type==='Lodging',car=b.type==='Car Rental';
+    if(stay||car){
+      const point=(label,d,t)=>el('div','book-leg',el('small','',label),el('b','',t||'—'),el('span','',shortDate(d)));
+      panel.append(el('div','book-route',point(stay?'Check in':'Pick up',b.date,b.start),point(stay?'Check out':'Return',b.endDate,b.end)));
+      if(b.place?.address)panel.append(el('p','',b.place.address));
+    } else panel.append(el('p','book-route book-when',bookLine(record)));
+    const p=b.place;
+    const map=p?.mapUrl||(p&&venueSearch(p.name,p.address,[p.lat,p.lon].filter(Number.isFinite).join(',')));
+    if(map)panel.append(el('div','references',outbound('Google Maps',map)));
+  }
+  const facts=el('dl','book-facts');
+  for(const [k,v] of Object.entries({reference:b.reference,passengers:b.passengers,...info})){
+    if(v==null||v===''||k==='flightNumber')continue;
+    facts.append(el('div','',el('dt','',fieldName(k)),el('dd','',Array.isArray(v)?v.join(', '):String(v))));
+  }
+  panel.append(facts,link('Open in BookBot',record.path,'book-link'));
+  bookPanel(panel);
+}
+
+function accessBar() {
+  const manage=account.manager&&!privateTripPage(location)?button('access-people',[peopleIcon(),requested==='*'?'Share all trips':'Share trip'],()=>sharing(requested)):null;
+  if(manage && requested!=='*')manage.append(attr(el('span','access-count'),{hidden:'','aria-hidden':'true'}));
+  const bar=el('div','access-bar',manage,el('span','access-account',account.email),
+    button('access-out','Sign out',logout));
+  const hero=document.querySelector('header.hero');
+  if(hero) {
+    hero.append(bar);
+    if(account.manager) {
+      const nav=attr(el('nav','travel-switch',attr(link('Trips','/travel/','trip-tab'),{'aria-current':requested==='*'?'page':'true'}),
+        link('BookBot','/travel/reservations/')),{ 'aria-label':'Travel' });
+      if(requested==='*')hero.querySelector('p')?.remove();
+      hero.append(nav);
+    }
+  }
+  else document.body.prepend(bar);
+  refreshViewerCount();
+}
+
+// The original guide owns day, packing and dialog history within a trip.
+// Its document listeners and background work live only as long as that trip.
+function onGuideDispose(cleanup) {
+  guideLife.signal.addEventListener('abort',cleanup,{once:true});
+}
+function listenInGuide(target,type,fn) {
+  const {signal}=guideLife;
+  if(type==='pagehide') onGuideDispose(fn);
+  if(type==='popstate' || type==='hashchange') {
+    const scope=requested;
+    target.addEventListener(type,e=>{if(scopeOf(location)===scope)fn(e)},{signal});
+  } else target.addEventListener(type,fn,{signal});
+}
+function everyInGuide(fn,ms) {
+  const id=setInterval(fn,ms);
+  onGuideDispose(()=>clearInterval(id));
+}
+
+// Only the signed-in Travel managers have an archive. Its addresses reveal no personal data.
+function privateTripPage(url) {
+  return /^\/travel\/(?:past|trip\/[1-9]\d{0,3})\/(?:index\.html)?$/.test(url.pathname);
+}
+function tripDate(iso,year=true) {
+  return new Date(iso+'T12:00:00').toLocaleDateString('en-US',
+    {month:'short',day:'numeric',year:year?'numeric':undefined});
+}
+function tripSpan(t,year=true) {
+  const crossYear=t.start.slice(0,4)!==t.end.slice(0,4);
+  if(t.start===t.end)return tripDate(t.start,year);
+  return tripDate(t.start,crossYear)+' – '+tripDate(t.end,crossYear||year);
+}
+function tripEnded(t) {
+  if(t.history)return true;
+  const local=zone=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date());
+  try{return t.end<local(t.zone)}catch{return t.end<local('America/Los_Angeles')}
+}
+function tripCaption(t) {
+  // Some export titles end with a second copy of the date.
+  const title=t.name.replace(/,\s*(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}$/i,'');
+  return title.trim()||t.name;
+}
+function tripHref(t) {
+  return t.guide?'/travel/'+encodeURIComponent(t.guide)+'/':'/travel/trip/'+t.number+'/';
+}
+function tripRow(t,year) {
+  return link([el('span','trip-period',tripSpan(t,year)),
+    el('span','trip-place',el('strong','',tripCaption(t)),t.country?el('small','',t.country):null),
+    attr(el('span','trip-arrow','→'),{'aria-hidden':'true'})],tripHref(t),'trip-row');
+}
+
+function tripOverview(main,t) {
+  const previous=tripEnded(t);
+  const back=link(previous?'← Past trips':'← Upcoming trips',previous?'/travel/past/':'/travel/','trip-return');
+  const days=1+(Date.parse(t.end)-Date.parse(t.start))/86400000;
+  document.title=tripCaption(t)+' · '+tripSpan(t)+' · '+siteTitle;
+  const title=el('header','trip-intro',back,el('h2','',tripCaption(t)),
+    el('p','trip-meta',[tripSpan(t),t.country,days===1?'1 day':days+' days'].filter(Boolean).join(' · ')));
+  main.replaceChildren(title);
+  if(!t.entries.length) {
+    main.append(el('p','trip-missing',t.history?'Only the trip dates and destination are available in the export.':'No itinerary details yet.'));
+    return;
+  }
+  const itinerary=el('section','trip-days',el('h2','','Itinerary'),el('p','trip-local','All times are local.'));
+  let last='',list;
+  for(const e of [...t.entries].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))) {
+    if(last!==e.date) {
+      last=e.date;
+      const d=new Date(last+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+      list=el('ol','');
+      itinerary.append(el('section','trip-date',el('h3','',attr(el('time','',d),{datetime:last})),list));
+    }
+    const when=[e.start,[e.endDate && e.endDate!==e.date?tripDate(e.endDate,false):'',e.end].filter(Boolean).join(' ')].filter(Boolean).join(' → ');
+    const name=e.path?link(e.name,e.path):el('span','',e.name);
+    list.append(el('li','trip-stop',el('span','trip-period',when),name));
+  }
+  main.append(itinerary);
+}
+
+// The query is kept in memory only, to restore the list on Back.
+let pastFilter='';
+function pastTrips(main,trips) {
+  document.title='Past trips · '+siteTitle;
+  const search=attr(el('input',''),{type:'search',placeholder:'Find a trip, place or year','aria-label':'Find a trip, place or year'});
+  search.value=pastFilter;
+  const total=attr(el('span','trip-total'),{'aria-live':'polite'});
+  const results=el('div','trip-years');
+  main.append(el('div','trip-find',el('h2','','Past trips',total),search),results);
+  const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const sorted=trips.sort((a,b)=>b.start.localeCompare(a.start)||b.end.localeCompare(a.end));
+  const indexed=sorted.map(t=>[t,fold([t.name,t.start,t.end,t.country,tripSpan(t),...t.entries.map(e=>e.name)].join(' '))]);
+  function draw() {
+    pastFilter=search.value;
+    const words=fold(pastFilter).split(/\s+/).filter(Boolean);
+    const rows=indexed.filter(([,text])=>words.every(w=>text.includes(w)));
+    total.textContent=words.length?' '+rows.length+' of '+trips.length:' '+trips.length;
+    results.replaceChildren();
+    let year='',group;
+    for(const [t] of rows) {
+      if(year!==t.start.slice(0,4)){
+        year=t.start.slice(0,4);
+        group=el('section','trip-year',el('h3','',year));
+        results.append(group);
+      }
+      group.append(tripRow(t,false));
+    }
+    if(!rows.length)results.append(el('p','trip-missing',words.length?'No trips match this search.':'No past trips yet.'));
+  }
+  search.addEventListener('input',draw);
+  draw();
+}
+
+async function tripLibrary(signal) {
+  const home=document.querySelector('.catalog');
+  const route=location.pathname.split('/');
+  const archive=route[2]==='past',detail=route[2]==='trip';
+  const tabs=attr(el('nav','trip-tabs'),{'aria-label':'Trips by date'});
+  for(const [name,url,active] of [['Upcoming','/travel/',!archive],['Past','/travel/past/',archive]]) {
+    const a=link(name,url,'trip-tab');
+    if(active)a.setAttribute('aria-current','page');
+    tabs.append(a);
+  }
+  if(archive||detail)home.replaceChildren();
+  if(!detail)home.prepend(tabs);
+  const progress=attr(el('p','trip-loading','Loading trips…'),{role:'status'});
+  if(archive||detail)home.append(progress);
+  let trips;
+  try {
+    ({trips}=await accessRequest('ri/trips',{},signal));
+    if(!Array.isArray(trips))throw Error();
+  } catch(e) {
+    if(signal.aborted)return;
+    if(e.status===401 || e.status===403)return invalidate();
+    progress.remove();
+    home.append(el('p','trip-missing','Some trips couldn’t load. ',button('text-link','Try again',()=>location.reload())));
+    return;
+  }
+  if(signal.aborted || requested!=='*')return;
+  progress.remove();
+  if(detail) {
+    const t=trips.find(g=>g.number===Number(route[3]));
+    if(t)tripOverview(home,t);
+    else home.append(el('p','trip-missing','This trip isn’t available. ',link('All trips','/travel/','trip-return')));
+  } else if(archive) {
+    pastTrips(home,trips.filter(tripEnded));
+  } else {
+    const group=home.querySelector('.trip-group'),list=group.querySelector('.cards');
+    const guides=new Map(Array.from(list.querySelectorAll('.trip-card'),a=>[a.getAttribute('href'),a]));
+    for(const t of trips.sort((a,b)=>a.start.localeCompare(b.start))) {
+      const card=guides.get(tripHref(t));
+      if(tripEnded(t))card?.remove();
+      else if(card)list.append(card);
+      else if(t.number)list.append(tripRow(t,true));
+    }
+    show(list,list.children.length);
+    show(group,list.children.length);
+  }
+  if(history.state?.travelScroll)window.scrollTo({top:history.state.travelScroll,behavior:'instant'});
+}
+
+function render(scope,payload) {
+  guideLife?.abort();
+  guideLife=new AbortController();
+  requested=scope;
+  activeReview=null;
+  matchedBookings.clear();
+  document.body.className='';
+  if(!payload || (privateTripPage(location)&&!account.manager)) {
+    document.title=homeTitle;
+    document.body.replaceChildren(el('main','access-denied',el('h1','','This trip isn’t shared with this account'),
+      el('p','',account.email),el('p','','Use the Google account that received the invitation.'),
+      link('My trips','/travel/','my-trips'),button('text-link','Switch account',logout)));
+    return;
+  }
+  if(scope==='*') {
+    document.title=homeTitle;
+    indexPage(payload.cards);
+    if(!payload.cards.length) document.querySelector('.catalog').append(
+      el('p','access-empty','No trips are shared with this account. Open your invitation or sign in with a different Google account.'));
+  } else {
+    if(payload.kind!=='guide') throw Error();
+    if(location.pathname.split('/').filter(Boolean).length>2) {
+      const normalized=location.pathname.replace(/\/(index\.html)?$/,'');
+      history.replaceState(history.state,'',normalized+location.search+location.hash);
+    }
+    guidePage(payload.data,async signal=>{
+      const model=await accessRequest('model',{scope},signal);
+      signal.throwIfAborted();
+      return model.data.packing;
+    });
+  }
+  document.querySelector('footer').append(el('div','travel-info',
+    link('About Kibera Travel','/travel/about/'),link('Privacy policy','/travel/privacy/')));
+  accessBar();
+  if(scope!=='*')drawReviews();
+  if(account.manager && scope==='*')tripLibrary(guideLife.signal);
+  if(scope!=='*' && payload.data.bookingUnavailable)
+    document.querySelector('#main .filters')?.after(attr(el('p','book-warning','Booking status is temporarily unavailable. Reload to check the latest times.'),{role:'status'}));
+  else if(account.manager && scope!=='*')loadBookings(scope,guideLife.signal,payload.data);
+}
+
+function sameAccount(state) {
+  return state.storage===account.storage && state.email===account.email && state.manager===account.manager;
+}
+function cancelNavigation() {
+  navigation?.abort();
+  navigation=null;
+  document.body.removeAttribute('aria-busy');
+}
+
+// Keep the current view painted until the server authorizes the destination.
+// No models, grants or sign-in credentials are stored in history or browser storage.
+async function navigate(url,push) {
+  cancelNavigation();
+  const current=navigation=new AbortController();
+  const {signal}=current;
+  const scope=scopeOf(url);
+  const from=location.href;
+  document.body.setAttribute('aria-busy','true');
+  try {
+    const [state,payload]=await Promise.all([
+      accessRequest('session',{check:true},signal),
+      accessRequest('model',{scope},signal)
+    ]);
+    if(signal.aborted || location.href!==from)return;
+    if(!sameAccount(state) || (scope!=='*' && !state.trips.includes(scope)))return invalidate();
+    account=state;
+    if(push) {
+      history.replaceState({...history.state,travelScroll:scrollY},'',location.href);
+      history.pushState(null,'',url.href);
+    }
+    render(scope,payload);
+    // A deep link lets the itinerary controller position the selected day or dialog.
+    if(!location.hash && (scope==='*'||location.pathname.split('/').filter(Boolean).length<=2)) {
+      window.scrollTo({top:history.state?.travelScroll||0,behavior:'instant'});
+      const heading=document.querySelector('header.hero h1');
+      if(heading) {
+        heading.tabIndex=-1;
+        heading.focus({preventScroll:true});
+      }
+    }
+  } catch(e) {
+    if(signal.aborted)return;
+    if(e.status===401 || e.status===403)return invalidate();
+    if(push && location.href===from) {
+      window.alert('Couldn’t load that page. Check your connection and try again.');
+    } else retry('Couldn’t open your travel guides. Check your connection.');
+  } finally {
+    if(current===navigation)cancelNavigation();
+  }
+}
+
+function connectNavigation() {
+  history.scrollRestoration='manual';
+  document.addEventListener('click',event=>{
+    if(event.defaultPrevented || event.button!==0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return;
+    const link=event.target.closest('a.trip-card,a.travel-home,a.my-trips,a.trip-row,a.trip-tab,a.trip-return');
+    if(!link || !link.hasAttribute('href') || link.target || link.hasAttribute('download'))return;
+    const url=new URL(link.href);
+    if(url.origin!==location.origin || (!privateTripPage(url) && !/^\/travel\/(?:[a-z0-9-]+\/)?$/.test(url.pathname)) || url.search || url.hash)return;
+    event.preventDefault();
+    if(url.href!==location.href)navigate(url,true);
+  });
+  window.addEventListener('popstate',()=>{
+    cancelNavigation();
+    if(requested==='*'||scopeOf(location)!==requested) navigate(new URL(location.href),false);
+  });
+}
+
+async function view() {
+  const allowed=requested==='*' || account.trips.includes(requested);
+  const payload=allowed?await accessRequest('model',{scope:requested}):null;
+  if(account.claimed)pendingTicket='';
+  render(requested,payload);
+  connectNavigation();
+  // Recheck active sessions on focus and after restoring from the back-forward cache.
+  let checkedAt=Date.now();
+  const same=async()=>{
+    if(document.hidden)return;
+    try {
+      const state=await accessRequest('session',{check:true});
+      checkedAt=Date.now();
+      if(!sameAccount(state) ||
+        JSON.stringify(state.trips)!==JSON.stringify(account.trips)) invalidate();
+    } catch(e) {
+      if(e.status===401||e.status===403) invalidate();
+      else if(Date.now()-checkedAt>60000) retry('Reconnect to confirm you still have access.');
+    }
+  };
+  setInterval(same,20000);
+  window.addEventListener('focus',()=>{
+    same();
+    if(!document.querySelector('.access-share'))refreshViewerCount();
+  });
+  document.addEventListener('visibilitychange',same);
+  window.addEventListener('pageshow',e=>{if(e.persisted)invalidate()});
+}
+
+async function startAccess() {
+  const message=document.querySelector('main [role=status]');
+  try {
+    account=await accessRequest('session',{ticket});
+    if(account.email) return await view();
+    await googleLibrary(new AbortController().signal);
+    const identity=window.google.accounts.id;
+    identity.initialize({client_id:account.client,nonce:account.nonce,auto_select:false,
+      callback:async response=>{
+        try {
+          message.textContent='Checking your Google account…';
+          const signed=await accessRequest('login',{credential:response.credential,ticket});
+          if(signed.claimed)pendingTicket='';
+          account=await accessRequest('session',{ticket});
+          if(!account.email)throw Error();
+          await view();
+        } catch { retry('Couldn’t verify your sign-in. Please try again.') }
+      }});
+    identity.renderButton(document.getElementById('google-button'),
+      {theme:'outline',size:'large',shape:'pill',text:'signin_with',width:244});
+    message.textContent='Use the Google account that received your invitation.';
+  } catch { retry('Couldn’t open your travel guides. Check your connection.') }
+}
+function retry(text) {
+  cancelNavigation();
+  guideLife?.abort();
+  document.body.className='locked';
+  document.body.replaceChildren(el('main','access-gate',el('h1','','Travel Guides'),el('p','',text),
+    button('access-retry','Try again',()=>{if(pendingTicket) location.hash='invitation='+pendingTicket;location.reload()})));
+}
+// GitHub Pages serves legacy http and www links too. Only start the account flow on the approved origin.
+if (['www.kibera.com','kibera.com'].includes(location.hostname) && location.origin!=='https://kibera.com') {
+  location.replace('https://kibera.com'+location.pathname+location.search+(ticket?'#invitation='+ticket:location.hash));
+} else {
+  startAccess();
+}
+
+})();
