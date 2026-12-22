@@ -55,6 +55,22 @@ function link(label, url, cls = '') {
   return show(node, Boolean(url));
 }
 
+// Local matrices keep printed links independent of network and sign-in state.
+// Each print header leaves at least four blank modules around the symbol.
+function qrLink(modules,href,cls,label) {
+  const ns='http://www.w3.org/2000/svg';
+  const size=modules.length+8;
+  const qr=attr(document.createElementNS(ns,'svg'),{viewBox:'4 4 '+(size-8)+' '+(size-8),
+    role:'img','aria-label':label,'shape-rendering':'crispEdges'});
+  const squares=[];
+  modules.forEach((row,y)=>[...row].forEach((bit,x)=>{
+    if(bit==='1') squares.push('M'+(x+4)+' '+(y+4)+'h1v1h-1z');
+  }));
+  qr.append(attr(document.createElementNS(ns,'rect'),{width:size,height:size,fill:'white'}),
+    attr(document.createElementNS(ns,'path'),{d:squares.join(''),fill:'currentColor'}));
+  return link(qr,href,cls);
+}
+
 // Only outbound controls get this mark. Downloads and navigation keep their own symbols.
 function outbound(label, url) {
   const mark=attr(el('span','offsite'),{'aria-hidden':'true'});

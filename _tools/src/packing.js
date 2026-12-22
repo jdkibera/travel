@@ -110,21 +110,10 @@ function packingList(data,dismiss,latestPacking) {
   window.addEventListener('storage',e=>{if(!e.key||savedItems.has(e.key)) reloadChecks(e.key)});
   window.addEventListener('pageshow',()=>reloadChecks());
   filter.addEventListener('change',update);
-  // Render only first-party, locally generated QR modules. The quiet zone is four modules.
-  const ns='http://www.w3.org/2000/svg';
-  const size=pack.qr.length+8;
-  const qr=attr(document.createElementNS(ns,'svg'),{viewBox:'4 4 '+(size-8)+' '+(size-8),
-    role:'img','aria-label':'Scan to open this packing list','shape-rendering':'crispEdges'});
-  const squares=[];
-  pack.qr.forEach((row,y)=>[...row].forEach((bit,x)=>{
-    if(bit==='1') squares.push('M'+(x+4)+' '+(y+4)+'h1v1h-1z');
-  }));
-  qr.append(attr(document.createElementNS(ns,'rect'),{width:size,height:size,fill:'white'}),
-    attr(document.createElementNS(ns,'path'),{d:squares.join(''),fill:'currentColor'}));
   const heading=el('div','pack-head',
     el('div','pack-title',attr(el('h3','',pack.title),{id:'packing-heading'}),
       el('p','pack-dates',data.dates)),
-    link(qr,pack.href,'pack-qr'),
+    qrLink(pack.qr,pack.href,'pack-qr','Scan to open this packing list'),
     button('pack-print','Print all',()=>window.print()),
     button('pack-dismiss text-link','Close',dismiss));
   const excel=pack.sheet.split('/edit#')[0]+'/export?format=xlsx';

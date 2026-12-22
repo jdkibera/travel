@@ -151,14 +151,18 @@ def quantity(label):
     return name[:1].upper()+name[1:],number
 
 
-def project(pack,slug,prior_keys=None):
-    """Generate a first-party deep link and QR from the verified route, never a supplied image."""
-    schema.key(slug)
-    used=set()
-    href='https://kibera.com/travel/'+slug+'/packing'
+def qr_modules(href):
     q=QrCode.encode_text(href,QrCode.Ecc.MEDIUM)
     n=q.get_size()
-    modules=[''.join('1' if q.get_module(x,y) else '0' for x in range(n)) for y in range(n)]
+    return [''.join('1' if q.get_module(x,y) else '0' for x in range(n)) for y in range(n)]
+
+
+def project(pack,slug,prior_keys=None):
+    """Build both print links from the verified route, never a session or invitation URL."""
+    schema.key(slug)
+    used=set()
+    trip='https://kibera.com/travel/'+slug+'/'
+    href=trip+'packing'
     groups=[]
     for group in pack['groups']:
         items=[]
@@ -175,4 +179,4 @@ def project(pack,slug,prior_keys=None):
             heading=item['category']
             items.append(dict(item,key=opaque,display=display,quantity=amount,heading=heading))
         groups.append(dict(group,items=items))
-    return dict(pack,groups=groups,qr=modules,href=href)
+    return dict(pack,groups=groups,qr=qr_modules(href),href=href,tripQr=qr_modules(trip))

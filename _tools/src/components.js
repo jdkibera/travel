@@ -18,13 +18,16 @@ function noticeList(lines, cls) {
 }
 
 function hero(data) {
+  const pack=data.packing;
+  const tripQr=pack?.tripQr ? qrLink(pack.tripQr,new URL('.',pack.href).href,
+    'trip-qr','Scan to open this trip') : null;
   const split = Math.max(0,data.title.lastIndexOf(' ')+1);
   const home=link([attr(el('span','','← '),{'aria-hidden':'true'}),'Home'],'/travel/','travel-home');
   return attr(el('header','hero',home,picture(data.photo,data.alt,'cover',true),
     field('div','eyebrow',data.eyebrow),
     el('h1','',data.title.slice(0,split),el('i','',data.title.slice(split))),
     el('span','rule'),field('p','dates',data.dates),field('p','party',data.party),
-    field('div','stage',data.status)),{id:'top',tabindex:-1});
+    field('div','stage',data.status),tripQr),{id:'top',tabindex:-1});
 }
 
 // Explicit pairs keep a map and its key together at a print page break.

@@ -379,7 +379,8 @@ _PROBE = r"""spec => {
     const home = one('header .travel-home');
     check(home.href === location.origin + '/travel/' && shown(home),'home link');
     check(same(all('header.hero > *').map(e=>e.className),
-        ['travel-home','cover image-frame','eyebrow','','rule','dates','party','stage']),'hero template');
+        ['travel-home','cover image-frame','eyebrow','','rule','dates','party','stage','trip-qr']),'hero template');
+    check(!shown(one('.trip-qr')),'trip QR is print only');
     check(same(all('body > *').map(e=>e.localName),['a','header','main','footer','dialog','div']),'page template');
     check(text(one('header h1')) === norm(spec.title), 'guide title');
     const main = one('main'), tree = ['nav.filters','section.journey',
@@ -835,17 +836,27 @@ _PROBE = r"""spec => {
         }
       }
     }
+    const qr=one('.hero .trip-qr'), bounds=qr.getBoundingClientRect();
+    const top=one('.hero').getBoundingClientRect();
+    check(shown(qr) && qr.href==='https://kibera.com'+spec.path && shown(one('svg path',qr)) &&
+          Math.abs(bounds.top-top.top)<1 && Math.abs(bounds.right-top.right)<1,
+          'top-right QR opens this guide');
+    const points=(node,pt)=>Math.abs(parseFloat(getComputedStyle(node).fontSize)*.75-pt)<.01;
     for (const badge of all('.quick .event-status')) {
       const style=getComputedStyle(badge);
       check(style.borderTopWidth==='0px' && style.backgroundColor!=='rgba(0, 0, 0, 0)' &&
-            style.fontSize==='8px','pastel print badge');
+            points(badge,4),'pastel print badge');
     }
     for (const note of all('.warnings p,.notices p')) {
       const style=getComputedStyle(note);
-      check(style.fontStyle==='italic' && style.fontSize==='10px','secondary print note');
+      check(style.fontStyle==='italic' && points(note,6.5),'secondary print note');
     }
     entries.forEach((row,i)=>{
       const head=one('.print-heading',row), info=spec.rows[i];
+      check(points(head,11.5) && getComputedStyle(row).paddingBottom===(row.nextElementSibling?'20px':'0px') &&
+            getComputedStyle(row,'::before').marginBottom==='20px','printed divider and title');
+      check(all('.quick-line dt',row).every(e=>points(e,6)) &&
+            all('.quick-line dd',row).every(e=>points(e,8)),'printed categories and events');
       const parts=[...new Set([text(one('time',row)),info.title,...info.markers])].filter(Boolean);
       check(shown(row) && shown(head) && text(head)===norm(parts.join(' · ')),'printed day header');
       check(shown(one('.quick',row)) && all('.quick-line',row).every(shown),'print missing summary');

@@ -8,7 +8,7 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
 .pack-title h3 { font-size:clamp(24px,2.4vw,30px); line-height:1.05 }
 .pack-dates { margin:4px 0 0; color:var(--muted); font-size:13px }
 .pack-qr { flex:0 0 var(--control); width:var(--control); margin-inline:6px; line-height:0; background:white }
-.pack-qr svg {
+.pack-qr svg,.trip-qr svg {
   width:100%; height:var(--control); display:block; overflow:visible;
   color:var(--sea); color:color-mix(in srgb,var(--sea) 86%,white);
 }
