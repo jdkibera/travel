@@ -853,10 +853,14 @@ _PROBE = r"""spec => {
     }
     entries.forEach((row,i)=>{
       const head=one('.print-heading',row), info=spec.rows[i];
-      check(points(head,11.5) && getComputedStyle(row).paddingBottom===(row.nextElementSibling?'20px':'0px') &&
-            getComputedStyle(row,'::before').marginBottom==='20px','printed divider and title');
+      check(points(head,11.5) && getComputedStyle(row).paddingBottom===(row.nextElementSibling?'10px':'0px') &&
+            getComputedStyle(row,'::before').marginBottom==='10px','printed divider and title');
       check(all('.quick-line dt',row).every(e=>points(e,6)) &&
-            all('.quick-line dd',row).every(e=>points(e,8)),'printed categories and events');
+            all('.quick-line dd',row).every(e=>{
+              const style=getComputedStyle(e);
+              return points(e,7) && Math.abs(parseFloat(style.lineHeight)*.75-9.6)<.02 &&
+                     style.letterSpacing==='normal' && style.fontKerning==='auto';
+            }),'printed categories and events');
       const parts=[...new Set([text(one('time',row)),info.title,...info.markers])].filter(Boolean);
       check(shown(row) && shown(head) && text(head)===norm(parts.join(' · ')),'printed day header');
       check(shown(one('.quick',row)) && all('.quick-line',row).every(shown),'print missing summary');

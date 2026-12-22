@@ -295,7 +295,7 @@ dialog::backdrop { background:#0c263caf }
   /* Keep paper size automatic. The packing dialog owns its own page layout. */
   @page travel-guide { margin:9mm 11mm }
   body:has(> #main):not(:has(dialog.pack-open[open])) {
-    page:travel-guide; --day-gap:20px; overflow:visible; color:#182537; font-size:9pt; line-height:1.25
+    page:travel-guide; --day-gap:10px; overflow:visible; color:#182537; font-size:9pt; line-height:1.25
   }
   nav,.toolbar,.day-tools,.day-actions,button,dialog:not(.pack-open),[role=status],
   .skip,.travel-home,footer,.hero::before,.hero .rule,.hero .cover,#main .image-frame,.offsite { display:none!important }
@@ -339,11 +339,12 @@ dialog::backdrop { background:#0c263caf }
   .quick-line { grid-template-columns:5em minmax(0,1fr); break-inside:avoid }
   .quick-line+.quick-line { margin-top:.8pt }
   .quick .quick-line dt { font:600 6pt/1.3 "Source Serif 4",serif; letter-spacing:.06em; color:#354e60 }
-  .quick .quick-line dd { display:block }
+  /* Keep the original line height and column alignment as event text gets smaller. */
+  .quick .quick-line dd { display:block; font-size:7pt; line-height:9.6pt }
   .quick .quick-line .event-brief { display:inline }
   .brief-label:has(+.print-label) { display:none }
   .print-label { display:inline }
-  .quick .event-brief+.event-brief { margin-left:.8em }
+  .quick .event-brief+.event-brief { margin-left:6.4pt }
 
   /* Only warnings and non-agenda travel/stay text need the panel in print.
      Agenda travel and lodging are already present in the quick rows. */
