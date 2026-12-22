@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="travel-api" content="https://travel-api.kibera.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; font-src 'self' data:; img-src 'self' https://travel-api.kibera.com data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com; connect-src 'self' https://travel-api.kibera.com https://accounts.google.com/gsi/ https://sheets.googleapis.com; form-action 'self'">
+<title>Reservations · Kibera Family Travel</title>
+<link rel="stylesheet" href="./ri-2bc09084ce6588abe7.css"><script defer src="./ri-2f61c7449549e427c6.js"></script><script defer src="https://accounts.google.com/gsi/client"></script></head>
+<body>
+<header><div class="bar"><div class="brand"><svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="18" cy="18" r="15"/><path d="M24.8 9.3 21 21 10.3 26 15 15Z M15 15L21 21 M18 0V6 M18 30V36 M0 18H6 M30 18H36"/></svg>Kibera Family Travel</div><nav id="switches"><a href="/travel/">All trips</a><button id="logout" hidden>Sign out</button></nav></div></header>
+<main>
+<div class="intro"><div><div id="context" class="eyebrow">Managers only</div><h1>Res Inbox</h1><p id="description"></p></div>
+<div class="actions" id="tools" hidden><button id="sync" data-do="sync" hidden>Check forwards</button><button class="primary" data-do="add">＋ Import booking</button></div></div>
+<section hidden id="gate"><p id="message"></p><div id="signIn" hidden></div><a href="/travel/">Return to Travel</a></section>
+<div id="workspace" hidden><section id="inbox"><div id="tabs"></div><div id="rows"></div></section>
+<section id="detail" tabindex="-1"></section></div>
+<footer><button id="automatic" hidden class="link">Connect Gmail</button><span id="foot"></span><span>Private events · Guides and Sheets unchanged</span></footer>
+</main>
+<dialog id="import"><form id="input"><div class="line"><h2>Import a booking</h2><button type="button" data-do="close" aria-label="Close">✕</button></div>
+<p>Choose an email or PDF, or type a note. Include the business, date and local time if you know them.</p>
+<label>Booking file<input type="file" name="file" accept=".eml,.pdf,.txt"></label>
+<label>Or paste a note<textarea rows="5" name="note" placeholder="Booked a two-hour massage at the hotel spa on Friday at 2 pm."></textarea></label>
+<label class="check"><input type="checkbox" name="review">Always ask before booking this import</label>
+<small id="importMode"></small><p class="error" role="alert"></p><button type="submit" class="primary">Import</button></form></dialog>
+<dialog id="setup"><div class="line"><h2>Check forwards automatically</h2><form method="dialog"><button aria-label="Close">✕</button></form></div>
+<p>Google can check for new forwards every five minutes, even when Travel is closed. Gmail grants read access to the mailbox. The script requests only mail sent to the travel address by the two managers.</p>
+<p>Set this up once in the mailbox owner’s account. Keep this script and its connection key private.</p>
+<ol><li>Open a <a target="_blank" rel="noreferrer" href="https://script.new/">new Google Apps Script</a>. In Project Settings, turn on “Show appsscript.json manifest file in editor”.</li>
+<li>Use the buttons below to replace the two files in the editor. Save both files.</li>
+<li>In Project Settings, add a script property named <b>RI_KEY</b>. Paste the key as its value. Save within 30 minutes.</li>
+<li>In the editor, select <b>start</b> and click <b>Run</b>. Allow Google access. Reload this inbox to check the time of the last successful check.</li></ol>
+<button id="pair" class="primary">Prepare setup files</button><div id="instructions"></div>
+<p id="setupMessage" role="status"></p><button class="link" id="stop" hidden>Disconnect automatic checks</button></dialog>
+<div role="status" id="toast" hidden></div>
+</body></html>
