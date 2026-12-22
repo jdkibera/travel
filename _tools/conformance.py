@@ -851,11 +851,24 @@ _PROBE = r"""spec => {
       const style=getComputedStyle(note);
       check(style.fontStyle==='italic' && points(note,6.5),'secondary print note');
     }
+    const starts=all('.quick-line dd > .event-brief:first-child').filter(shown).map(brief=>{
+      const label=brief.querySelector('.print-label')||one('.brief-label',brief);
+      const badge=one('.event-status',brief);
+      const [first,...rest]=label.getClientRects();
+      check(first && first.left>=badge.getBoundingClientRect().right && badge.scrollWidth<=badge.clientWidth+1 &&
+            rest.every(r=>Math.abs(r.left-first.left)<1),'printed event clears its badge and wraps under the text');
+      return first.left;
+    });
+    check(starts.every(x=>Math.abs(x-starts[0])<.1),'printed event text shares a left edge');
     entries.forEach((row,i)=>{
       const head=one('.print-heading',row), info=spec.rows[i];
       check(points(head,11.5) && getComputedStyle(row).paddingBottom===(row.nextElementSibling?'10px':'0px') &&
             getComputedStyle(row,'::before').marginBottom==='10px','printed divider and title');
-      check(all('.quick-line dt',row).every(e=>points(e,6)) &&
+      check(all('.quick-line dt',row).every(e=>{
+              const style=getComputedStyle(e);
+              return points(e,5) && style.fontWeight==='400' && style.color==='rgb(95, 117, 133)' &&
+                     (style.printColorAdjust||style.webkitPrintColorAdjust)==='exact';
+            }) &&
             all('.quick-line dd',row).every(e=>{
               const style=getComputedStyle(e);
               return points(e,7) && Math.abs(parseFloat(style.lineHeight)*.75-9.6)<.02 &&
