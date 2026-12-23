@@ -9,8 +9,7 @@ function figure(chart) {
   const frame=el('figure','journey-frame',drawChart(chart),
     el('figcaption','chart-legend',el('strong','',chart.title),
       field('span','',chart.description),field('ol','',stops)));
-  frame.style.setProperty('--chart-ratio',String(chart.extent[0]/chart.extent[1]));
-  return frame;
+  return attr(frame,{'data-chart-ratio':chart.extent[0]/chart.extent[1]});
 }
 
 function noticeList(lines, cls) {

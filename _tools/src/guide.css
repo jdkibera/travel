@@ -263,8 +263,8 @@ dialog::backdrop { background:#0c263caf }
   .count { font-size:12px }
 }
 @media screen and (min-width:1024px) and (max-width:1410px) {
-  .tab-strip button { flex:none; min-width:44px; white-space:nowrap }
-  .tab-strip:has(>button:nth-child(5 of :not([hidden]))) button {
+  .tab-strip button {
+    flex:none; min-width:44px; white-space:nowrap;
     padding-inline:clamp(4px,calc(2.2vw - 19px),12px); font-size:clamp(11px,1vw,12px);
     letter-spacing:.035em
   }
@@ -385,7 +385,8 @@ dialog::backdrop { background:#0c263caf }
   .chart-row+.chart-row { margin-top:6pt }
   .journey-frame {
     break-inside:avoid; padding:6px; background:white; border:1px solid #dadcde;
-    border-radius:0; flex:var(--chart-ratio,1) 1 0px
+    border-radius:0; flex:1 1 0px;
+    flex-grow:attr(data-chart-ratio number, 1)
   }
   .journey .geo-chart { width:100%; height:auto; border-radius:0 }
   .chart-legend,.journey-foot { font-size:6.5pt; line-height:1.28; margin:3pt 0 0; color:#3f4b52 }
