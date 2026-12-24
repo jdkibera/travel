@@ -5,7 +5,14 @@
   background:var(--paper); font:500 13px/1.35 system-ui,sans-serif;
   container-type:inline-size;
 }
-.event-directory { --booked:#08703c; --planned:#2455e6 }
+.journey-map .event-atlas { margin:0 }
+.journey-key { margin:8px 0; font-size:14px; color:var(--muted) }
+.event-atlas .atlas-trace {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+  fill:none; stroke:#1b5064; stroke-width:2.5; stroke-dasharray:6 4; stroke-linejoin:round;
+}
+@media print { .journey-map { display:none } }
+.event-directory,.journey-map { --booked:#08703c; --planned:#2455e6 }
 .event-atlas .booked { --mark:var(--booked) }
 .event-atlas .planned { --mark:var(--planned); --mark-radius:16% }
 .event-atlas .maybe { --mark:#a04923 }

@@ -39,7 +39,11 @@ function guidePage(source,latestPacking) {
   const packing=link('Packing List',urlRoot.pathname+'packing');
   let packingStatus='closed', packingEntry=null;
   const overlay=dialogs(data,onPackingClose,latestPacking);
-  const route=journey(data);
+  const openDay=date=>{
+    const index=legacy.get('day-'+date);
+    if(index!==undefined) select(index);
+  };
+  let route=journey(data,openDay);
   function makeRow(d,i) {
     const pins=data.places.filter(p=>p.dates.includes(d.date) || (data.agenda && !p.date));
     const actions=dayActions(d,pins,e=>overlay.open('map',e.currentTarget,pins),
@@ -114,6 +118,11 @@ function guidePage(source,latestPacking) {
     data.days=days;
     rows.splice(0,rows.length,...rebuilt);
     itinerary.replaceChildren(...rows.map(row=>row.root));
+    if(data.archiveRoot && !data.charts.length) {
+      const updated=journey(data,openDay,route.open);
+      route.root.replaceWith(updated.root);
+      route=updated;
+    }
     show(tabs.at(-1),days.some(groups.at(-1).match));
     show(toolbar.querySelector('[data-action=stays]'),data.lodging.length||data.meals.length);
     show(downloads.lastElementChild,data.places.some(p=>p.lat!==null));

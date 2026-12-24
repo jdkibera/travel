@@ -41,8 +41,19 @@ function routeCharts(charts) {
   return show(el('div','charts',rows),rows.length);
 }
 
-function journey(data) {
+function journey(data,openDay,wasOpen) {
   const charts=data.charts;
+  const mapped=data.archiveRoot && !charts.length && data.agenda ? data.places.filter(p=>
+    p.status!=='Maybe' && p.dates.length && hasPoint(p)).map((p,i)=>({
+      index:i+1,name:p.name,lat:p.lat,lon:p.lon,status:p.status,date:p.dates[0]
+    })) : null;
+  const available=Boolean(data.intro || charts.length || data.routeCaption.length || mapped?.length);
+  if(mapped && !mapped.length) {
+    const root=el('section','journey',el('h2','',data.routeName || 'The journey'),
+      field('p','journey-copy',data.intro),collection('div','journey-foot',data.routeCaption,t=>el('p','',t)));
+    return {root,available};
+  }
+  const diagram=mapped?el('div','journey-map'):routeCharts(charts);
   const hint=el('span','journey-hint');
   const toggle=attr(button('journey-switch',[
     el('span','',data.routeName || 'The journey'),hint,el('span','chevron')
@@ -53,18 +64,23 @@ function journey(data) {
     toggle.scrollIntoView({block:'start'});
   });
   const panel=attr(el('div','route-body',field('p','journey-copy',data.intro),
-    routeCharts(charts),
+    diagram,
     el('div','journey-foot',collection('div','',data.routeCaption,t=>el('p','',t)),end)
   ),{id:'journey-content','aria-labelledby':'journey-switch'});
   function expand(open) {
+    if(mapped) {
+      diagram.replaceChildren();
+      if(open) diagram.append(eventAtlas(mapped,i=>openDay(mapped[i-1].date),null,true),
+        el('p','journey-key','Mapped stops in itinerary order · Select a pin to open its day.'));
+    }
     show(panel,open);
     toggle.setAttribute('aria-expanded',String(open));
     hint.textContent=open?'Hide route':'Show route';
   }
   const root=el('section','journey',el('h2','',toggle,
     el('span','print-heading',data.routeName || 'The journey')),panel);
-  expand(!charts.length);
-  return {root,available:Boolean(data.intro || charts.length || data.routeCaption.length)};
+  expand(wasOpen ?? (!charts.length && !mapped));
+  return {root,available,get open(){return !panel.hidden}};
 }
 
 function compareOptions(data) {

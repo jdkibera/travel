@@ -1,6 +1,6 @@
 // A single Web Mercator view for both street tiles and the offline schematic.
 // Charts have their own projections. Never align them to a guessed extent.
-function eventAtlas(points, onSelect, area) {
+function eventAtlas(points, onSelect, area, route=false) {
   const root=attr(el('div','event-atlas'),{role:'region','aria-label':'Map of places'});
   if(!points.length && !area) {
     root.append(el('p','atlas-empty','No mapped locations in this selection.'));
@@ -12,6 +12,11 @@ function eventAtlas(points, onSelect, area) {
       el('span',colors[s],s)));
   const tiles=attr(el('div','atlas-tiles'),{'aria-hidden':'true'});
   const pins=el('div','atlas-pins');
+  const ns='http://www.w3.org/2000/svg';
+  const trace=route && points.length>1 ? attr(document.createElementNS(ns,'svg'),
+    {class:'atlas-trace','aria-hidden':'true'}) : null;
+  const line=trace && document.createElementNS(ns,'polyline');
+  if(trace) trace.append(line);
   const layer=el('div','atlas-layer',tiles,pins);
   const scale=el('span','atlas-scale');
   const view=attr(el('div','atlas-view',layer),{tabindex:0,role:'group',
@@ -97,6 +102,15 @@ function eventAtlas(points, onSelect, area) {
     menu.hidden=false;
     choices[0].focus({preventScroll:true});
   }
+  // WebKit can move focus outside the menu on mouse-down, removing the
+  // button before click. Keep focus inside and let click handle activation.
+  menu.addEventListener('mousedown',e=>{
+    if(e.button!==0) return;
+    const control=e.target.closest('button');
+    if(!control) return;
+    e.preventDefault();
+    control.focus({preventScroll:true});
+  });
   menu.addEventListener('keydown',e=>{
     if(e.key==='Escape') { e.preventDefault(); e.stopPropagation(); dismiss(true); return }
     const choices=Array.from(menu.querySelectorAll('.atlas-choice'));
@@ -161,7 +175,7 @@ function eventAtlas(points, onSelect, area) {
     });
   }
 
-  const visible=()=>root.isConnected && !!root.closest('dialog[open]') &&
+  const visible=()=>root.isConnected && (route || !!root.closest('dialog[open]')) &&
     !root.closest('[hidden],[inert]') && view.clientWidth && view.clientHeight;
   function clearTiles() {
     clearTimeout(delay);
@@ -241,6 +255,10 @@ function eventAtlas(points, onSelect, area) {
     scale.textContent=distance>=1000?distance/1000+' km':Number(distance.toPrecision(2))+' m';
     pins.style.backgroundPosition=(-left%64)+'px '+(-top%64)+'px';
     if(!area) drawPins(left,top);
+    if(trace) {
+      line.setAttribute('points',locations.map(v=>[v.x*world()-left,v.y*world()-top].join(',')).join(' '));
+      pins.prepend(trace);
+    }
     if(failed || !navigator.onLine) return schematic();
     mode.textContent='Loading streets…';
     retry.hidden=true;
