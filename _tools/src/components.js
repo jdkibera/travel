@@ -43,8 +43,12 @@ function routeCharts(charts) {
 
 function journey(data,openDay,wasOpen) {
   const charts=data.charts;
-  const mapped=data.archiveRoot && !charts.length && data.agenda ? data.places.filter(p=>
-    p.status!=='Maybe' && p.dates.length && hasPoint(p)).map((p,i)=>({
+  // Local wall times can run backwards across the date line. Follow the
+  // verified agenda order, retaining the same date and status filters.
+  const byId=data.archiveRoot && !charts.length && data.agenda ?
+    new Map(data.places.map(p=>[p.id,p])) : null;
+  const mapped=byId ? data.agenda.map(e=>byId.get(e.id)).filter(p=>
+    p && p.status!=='Maybe' && p.dates.length && hasPoint(p)).map((p,i)=>({
       index:i+1,name:p.name,lat:p.lat,lon:p.lon,status:p.status,date:p.dates[0]
     })) : null;
   const available=Boolean(data.intro || charts.length || data.routeCaption.length || mapped?.length);

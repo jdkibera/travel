@@ -15,8 +15,6 @@ function eventAtlas(points, onSelect, area, route=false) {
   const ns='http://www.w3.org/2000/svg';
   const trace=route && points.length>1 ? attr(document.createElementNS(ns,'svg'),
     {class:'atlas-trace','aria-hidden':'true'}) : null;
-  const line=trace && document.createElementNS(ns,'polyline');
-  if(trace) trace.append(line);
   const layer=el('div','atlas-layer',tiles,pins);
   const scale=el('span','atlas-scale');
   const view=attr(el('div','atlas-view',layer),{tabindex:0,role:'group',
@@ -43,9 +41,10 @@ function eventAtlas(points, onSelect, area, route=false) {
 
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   // Cut the world in the longest empty longitude interval, including across 180°.
+  const project=phi=>clamp((1-Math.asinh(Math.tan(phi))/Math.PI)/2,0,1);
   const locations=(area?area.points:points).map(p=>{
-    const phi=clamp(p.lat,-85.05112878,85.05112878)*Math.PI/180;
-    return {p,x:(p.lon+180)/360,y:(1-Math.asinh(Math.tan(phi))/Math.PI)/2};
+    const phi=p.lat*Math.PI/180;
+    return {p,phi,x:(p.lon+180)/360,y:project(phi)};
   });
   const xs=locations.map(v=>v.x).sort((a,b)=>a-b);
   let gap=1+xs[0]-xs.at(-1), start=xs[0];
@@ -53,12 +52,65 @@ function eventAtlas(points, onSelect, area, route=false) {
     if(xs[i]-xs[i-1]>gap) { gap=xs[i]-xs[i-1]; start=xs[i] }
   }
   for(const v of locations) if(v.x<start) v.x++;
+  // Follow the shorter spherical arc, then project it. A straight line in
+  // Mercator follows a constant compass bearing instead. Cache the samples
+  // across pan and zoom, keeping the original points for selection.
+  const paths=[];
+  if(trace) {
+    const seen=new Set();
+    const cut=start-gap/2;
+    for(let i=1;i<locations.length;i++) {
+      const a=locations[i-1], b=locations[i];
+      const key=[a,b].map(v=>v.x+','+v.y).sort().join('/');
+      if(seen.has(key) || (a.x===b.x && a.y===b.y)) continue;
+      seen.add(key); // Return flights retrace the same dashes.
+      const end={...b,x:b.x+Math.round(a.x-b.x)};
+      const arc=[a];
+      // Spherical midpoint relative to the first longitude. Longitudes
+      // stay unwrapped even when a flight crosses the international date line.
+      function sample(u,v,depth) {
+        const dx=v.x-u.x, dy=v.y-u.y;
+        if(depth<11 && Math.max(Math.abs(dx),Math.abs(dy))>1/512) {
+          const phi=u.phi, psi=v.phi, angle=dx*2*Math.PI;
+          const x=Math.cos(phi)+Math.cos(psi)*Math.cos(angle);
+          const y=Math.cos(psi)*Math.sin(angle), z=Math.sin(phi)+Math.sin(psi);
+          const horizontal=Math.hypot(x,y);
+          // Exactly antipodal endpoints admit many shortest paths.
+          const latitude=Math.hypot(horizontal,z)<1e-12 ? 0 : Math.atan2(z,horizontal);
+          const mid={phi:latitude,y:project(latitude),
+            x:horizontal<1e-12 ? (u.x+v.x)/2 : u.x+Math.atan2(y,x)/(2*Math.PI)};
+          sample(u,mid,depth+1);
+          sample(mid,v,depth+1);
+        } else arc.push(v);
+      }
+      sample(a,end,0);
+      // A round-the-world itinerary may cross the map's empty seam.
+      // Split there rather than connecting opposite edges of the map.
+      if(end.x===b.x) paths.push(arc);
+      else {
+        const shift=b.x-end.x, edge=shift>0?cut:cut+1;
+        const k=arc.findIndex(p=>shift>0?p.x<=edge:p.x>=edge);
+        const u=arc[k-1],v=arc[k];
+        const y=u.y+(v.y-u.y)*(edge-u.x)/(v.x-u.x);
+        paths.push([...arc.slice(0,k),{x:edge,y}],
+          [{x:edge+shift,y},...arc.slice(k).map(p=>({x:p.x+shift,y:p.y}))]);
+      }
+    }
+  }
+  const lines=paths.map(()=>document.createElementNS(ns,'polyline'));
+  if(trace) trace.append(...lines);
   let width,height,cx,cy,zoom,trigger,failed=false,delay,expiry;
   const world=()=>256*2**zoom;
   function frame(list) {
-    const x=list.map(v=>v.x), y=list.map(v=>v.y);
-    const left=Math.min(...x),top=Math.min(...y);
-    const dx=Math.max(...x)-left,dy=Math.max(...y)-top;
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    function include(v) {
+      left=Math.min(left,v.x); right=Math.max(right,v.x);
+      top=Math.min(top,v.y); bottom=Math.max(bottom,v.y);
+    }
+    list.forEach(include);
+    // Include arc crests in both initial framing and Fit all.
+    if(list===locations) for(const path of paths) path.forEach(include);
+    const dx=right-left,dy=bottom-top;
     cx=left+dx/2;
     cy=top+dy/2;
     // Leave a 22px radius plus 2px clearance at each edge. Labels can
@@ -256,7 +308,9 @@ function eventAtlas(points, onSelect, area, route=false) {
     pins.style.backgroundPosition=(-left%64)+'px '+(-top%64)+'px';
     if(!area) drawPins(left,top);
     if(trace) {
-      line.setAttribute('points',locations.map(v=>[v.x*world()-left,v.y*world()-top].join(',')).join(' '));
+      const size=world();
+      paths.forEach((path,i)=>lines[i].setAttribute('points',
+        path.map(v=>[v.x*size-left,v.y*size-top].join(',')).join(' ')));
       pins.prepend(trace);
     }
     if(failed || !navigator.onLine) return schematic();
