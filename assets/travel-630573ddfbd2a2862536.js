@@ -103,7 +103,7 @@ function picture(url, alt, cls, eager = false) {
   image.addEventListener('error', () => { show(image,false); });
   if (url) {
     const media=new URL(url,location.href);
-    if (media.origin===location.origin && /^[/]travel[/][a-z0-9-]+[/]images[/]/.test(media.pathname)) {
+    if (media.origin===location.origin && /^[/]travel[/](?:[a-z0-9-]+[/]images|api[/]ri[/]place)[/]/.test(media.pathname)) {
       image.crossOrigin='use-credentials';
       image.src=apiOrigin+media.pathname;
     } else image.src=url;
@@ -2708,7 +2708,7 @@ async function loadBookings(scope,signal,source) {
     if(signal.aborted || activeReview?.source!==source || !account.manager)return;
     const people=travelerLine(travelers,'tool');
     if(people)addTool(people);
-    if(source.days.at(-1)?.date>=new Intl.DateTimeFormat('sv-SE').format(new Date()))addTool(deskTool(review.length+(waiting||0)));
+    if(source.days.at(-1)?.date>=new Intl.DateTimeFormat('sv-SE').format(new Date()))addTool(deskTool(review.length+(waiting||0),waiting||0));
     const kind=typeTool(type,source,signal);
     if(kind)document.querySelector('#main .count-when')?.after(kind);
     displayDestination(destination,source,signal);
@@ -3410,7 +3410,7 @@ function nextBooking(){
   const all=tripBookings(),clock=new Date(),day=new Intl.DateTimeFormat('sv-SE').format(clock),now=day+clock.toTimeString().slice(0,5);
   return all.find(r=>r.data.date+(r.data.start||'23:59')>=now)||all.findLast(r=>(r.data.endDate||r.data.date)>=day)||all.at(-1);
 }
-function showDesk({path='',trip='',name='',mode='trip',record=null},opener){
+function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},opener){
   if(deskShown?.isConnected)return;
   const {signal}=guideLife,title=mode==='loose'?'BookBot':'Booking',close=crossButton('desk-close','Close '+title,()=>host.close());
   const waiting=mode==='loose'?0:document.querySelector('#main .toolbar .desk-count')?.textContent||0;
@@ -3458,7 +3458,8 @@ function showDesk({path='',trip='',name='',mode='trip',record=null},opener){
   },{once:true});
   host.addEventListener('click',e=>{if(e.target===host)host.close()});
   document.body.append(host);host.showModal();
-  if(at&&mode==='trip'){draw(at);card.focus({preventScroll:true})}else whole(mode,path);
+  if(emails)whole('review');
+  else if(at&&mode==='trip'){draw(at);card.focus({preventScroll:true})}else whole(mode,path);
 }
 const copyMark=()=>svgNode('svg',{viewBox:'0 0 24 24','aria-hidden':'true',class:'glyph'},svgNode('path',{d:'M9 9h11v11H9zM5 15H4V4h11v1'}));
 function copyButton(what,label){
@@ -3562,8 +3563,9 @@ function addTool(tool){
   const bar=document.querySelector('#main .toolbar'),marks=['.photos-open','.desk-open','.travelers-open'],rank=n=>marks.findIndex(m=>n.matches(m)||n.querySelector(m));
   if(bar)bar.insertBefore(tool,[...bar.children].find(n=>rank(n)>rank(tool))||null);
 }
-function deskTool(waiting){
-  const open=button('desk-open',[icon('bookbot'),'Booking',waiting?attr(el('span','desk-count',String(waiting)),{'aria-label':waiting+' to review'}):null].filter(Boolean),()=>openDesk({trip:tripHere(),name:activeReview?.data?.title||'',record:nextBooking()||null},open));
+// An email that waits for a yes comes first. Otherwise the window opens on the next booking.
+function deskTool(waiting,emails){
+  const open=button('desk-open',[icon('bookbot'),'Booking',waiting?attr(el('span','desk-count',String(waiting)),{'aria-label':waiting+' to review'}):null].filter(Boolean),()=>openDesk({trip:tripHere(),name:activeReview?.data?.title||'',record:nextBooking()||null,emails},open));
   return attr(open,{'aria-haspopup':'dialog'});
 }
 // Any link to BookBot on a trip opens the window. With a modifier key it is still a link.
@@ -3583,7 +3585,40 @@ function settingsWindow(opener){
   panel.addEventListener('click',e=>{if(e.target===panel)panel.close()});
   document.body.append(panel);panel.showModal();
   const row=(name,state,good,about,act)=>el('div','settings-row',el('div','',el('strong','',name),el('p','',about)),el('span','settings-state '+(good?'good':'wait'),state),act||null);
-  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,server})=>{
+  // Only the owner can add a key. It goes straight to the server, which tries it and never shows it again.
+  const keyed=(line,which,has,where,owner)=>{
+    if(!owner)return line;
+    const box=attr(el('input'),{type:'password',autocomplete:'off',spellcheck:'false',maxlength:300,'aria-label':'Key',placeholder:'Paste the key'}),said=attr(el('p','settings-said'),{role:'status'});
+    const save=attr(button('settings-save','Save',()=>{}),{type:'submit'}),form=attr(el('form','settings-key',box,save,outbound('Get a key',where),said),{hidden:''});
+    const open=attr(button('settings-go',has?'Replace key':'Add key',()=>{form.hidden=!form.hidden;open.setAttribute('aria-expanded',String(!form.hidden));if(!form.hidden)box.focus()}),{'aria-expanded':'false'});
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(save.disabled||!box.value.trim())return;
+      save.disabled=true;said.textContent='Checking the key…';
+      try{await accessRequest('ri/connect/'+which,{value:box.value.trim()},signal,55000);box.value='';if(panel.open)fill()}
+      catch(error){
+        if(signal.aborted)return;
+        if(error.status===401)return invalidate();
+        save.disabled=false;said.textContent=error.said||'That didn’t save. Try again.';
+      }
+    });
+    line.append(open,form);return line;
+  };
+  const calendarRow=c=>{
+    const said=attr(el('p','settings-said'),{role:'status'}),when=c.at?new Date(c.at*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+    const flip=button('settings-go',c.on?'Turn off':'Turn on',async()=>{
+      flip.disabled=true;said.textContent=c.on?'Turning off…':'Making the calendar…';
+      try{await accessRequest('ri/calendar',{on:!c.on},signal,55000);if(panel.open)fill()}
+      catch(error){
+        if(signal.aborted)return;
+        if(error.status===401)return invalidate();
+        flip.disabled=false;said.textContent=error.said||'That didn’t work. Try again.';
+      }
+    });
+    const line=row('Trips in Google Calendar',!c.on?'Off':c.error?'Late':'On',c.on&&!c.error,!c.on?'Every coming trip as an all-day event, with its bookings and plans at their times.':when?c.events+' events. Last updated '+when+'. Changes on the site follow within minutes.':'The first events arrive within minutes. Google emails you a link to add the calendar.',flip);
+    line.append(said);return line;
+  };
+  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server})=>{
     if(!panel.open)return;
     const age=mail.checked?Date.now()/1000-mail.checked:Infinity,when=mail.checked?new Date(mail.checked*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
@@ -3592,9 +3627,10 @@ function settingsWindow(opener){
         row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one.',sort),
         row('Checking travel@kibera.com',!mail.connected?'Off':age<1800?'Working':'Late',mail.connected&&age<1800,when?'Last checked '+when+'. It checks every five minutes.':'Not checked yet.')),
       el('section','',el('h3','','Connections'),
-        row('Claude reads any email',keys.claude?'On':'Not connected',keys.claude,keys.claude?'New emails are read within minutes.':'Needs an Anthropic key. Until then only short typed notes are read.'),
-        row('Google Maps and photo search',searches.used+' of '+searches.limit,searches.used<searches.limit-40,'Searches used this month. Ideas and lookups stop before the limit.'),
-        row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?'Gates and delays are up to date.':'Needs a FlightAware key.')),
+        keyed(row('Claude reads any email',keys.claude?'On':'Not connected',keys.claude,keys.claude?'New emails are read within minutes.':'Needs an Anthropic key. Until then only short typed notes are read.'),'claude',keys.claude,'https://platform.claude.com/settings/keys',mail.owner),
+        keyed(row('Google Maps and photo search',searches.used+' of '+searches.limit,searches.used<searches.limit-40,'Searches used this month. Ideas and lookups stop before the limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
+        keyed(row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?'Gates and delays are up to date.':'Needs a FlightAware key.'),'flights',keys.flights,'https://www.flightaware.com/aeroapi/portal/',mail.owner)),
+      ...(calendar&&mail.owner?[el('section','',el('h3','','Google Calendar'),calendarRow(calendar))]:[]),
       el('p','settings-foot',server?'Server '+server:''));
   }).catch(error=>{
     if(signal.aborted||!panel.open)return;
@@ -3637,6 +3673,9 @@ function tripsMenu(opener) {
   panel.addEventListener('close',()=>{panel.remove();if(opener.isConnected)opener.focus({preventScroll:true})},{once:true});
   panel.addEventListener('click',e=>{if(e.target===panel||e.target.closest('a[aria-current]'))panel.close()});
   document.body.append(panel);
+  // On a computer the list opens from its button.
+  const at=opener.getBoundingClientRect();
+  panel.style.setProperty('--x',Math.max(16,at.left)+'px');panel.style.setProperty('--y',Math.max(16,at.bottom+4)+'px');
   panel.showModal();
   const fill=()=>allTrips().then(rows=>{
     if(!panel.open)return;
@@ -3649,7 +3688,7 @@ function tripsMenu(opener) {
     // The year stands above, so a name need not end with it.
     const short=(name,year)=>name.replace(new RegExp('(?:\\s*[·,:]\\s*|\\s+)(?:(?:January|February|March|April|May|June|July|August|September|October|November|December|Spring|Summer|Autumn|Fall|Winter)\\s+)?'+year+'$'),'')||name;
     body.replaceChildren(el('div','trips-years',[...years].map(([year,list])=>el('section','',el('h3','',year,el('small','',String(list.length))),el('ul','',list.map(({href,name,t})=>{
-      const mark=!t||t.research&&t.end>=today?'Research':t.end<today?'':t.start<=today?'Now':'Upcoming',a=link([attr(el('span','trips-name',short(name,year),mark?' ':null,mark?el('span','trips-mark'+(mark==='Now'?' now':''),mark):null),{title:name}),t?el('span','trips-when',tripDate(t.start,false)):null].filter(Boolean),href,'menu-trip');
+      const mark=!t||t.research&&t.end>=today?'Research':t.end<today?'':t.start<=today?'Now':'Upcoming',a=link([attr(el('span','trips-name',short(name,year),mark?' ':null,mark?el('span','trips-mark '+mark.toLowerCase(),mark):null),{title:name}),t?el('span','trips-when',tripDate(t.start,false)):null].filter(Boolean),href,'menu-trip');
       if(href.split('/')[2]===here)a.setAttribute('aria-current','page');
       return el('li','',a);
     }))))));
@@ -3658,7 +3697,7 @@ function tripsMenu(opener) {
     const nav=panel.querySelector('.trips-head nav');
     nav.querySelectorAll('.trip-now').forEach(n=>n.remove());
     nav.prepend(...rows.filter(({t})=>t&&t.start<=today&&t.end>=today).slice(0,2).map(({href,name,t})=>{
-      const a=link([el('span','',short(name,t.start.slice(0,4))),el('span','trips-mark now','Now')],href,'trip-tab trip-now');
+      const a=link([el('span','',short(name,t.start.slice(0,4))),el('span','trips-mark now','Now'),el('small','',t.start===t.end?tripDate(t.start,false):tripDate(t.start,false)+' – '+tripDate(t.end,false))],href,'trip-tab trip-now');
       if(href.split('/')[2]===here)a.setAttribute('aria-current','page');
       return a;
     }));
@@ -4468,7 +4507,8 @@ function openPlan(kind,opener){
     }catch(error){if(!signal.aborted&&[401,403].includes(error.status))invalidate()}
   });
   host.showModal();
-  const tab=kind==='stays'?'eat':'do',date=entry?.dataset.date||'';
+  // Opened from a day, it starts there. While the trip is on, it starts today, in today's town.
+  const now=new Intl.DateTimeFormat('sv-SE').format(new Date()),tab=kind==='stays'?'eat':'do',date=entry?.dataset.date||(source.days.some(d=>d.date===now)?now:'');
   const bare={plan:{},ideas:{},removed:[]};
   if(look&&!planKept())return fillPlan({host,closeButton,body,scope,signal,source,data,saved:bare,tab,date,look});
   accessRequest('ri/plan',{scope},signal).then(saved=>{
@@ -4503,6 +4543,10 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
   };
   const here=()=>items.filter(x=>(town===everywhere||x.town===town||x.tab==='travel'&&!x.town)&&!x.gone);
   const state=x=>x.booked?'booked':x.day?'planned':x.star?'starred':'idea';
+  const toDay=()=>{
+    const spot=date&&column.querySelector('[data-date="'+date+'"]');
+    if(spot)column.scrollTop+=spot.getBoundingClientRect().top-column.getBoundingClientRect().top-8;
+  };
   const pressed=(node,yes)=>attr(node,{'aria-pressed':String(!!yes)});
   const named=(node,label)=>attr(node,{'aria-label':label,title:label});
   const tabsRow=attr(el('div','plan-tabs'),{role:'group','aria-label':'What to plan'}),townsRow=attr(el('div','plan-towns'),{role:'group','aria-label':'Town'});
@@ -4608,8 +4652,10 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
       if(x.day){closeMenu();put(x,x.day,name)}
     }),name===part))),{role:'group','aria-label':'Time of day'});
     const planned=iso=>items.filter(i=>i.day===iso&&!i.gone).length;
-    openMenu(at,parts,el('div','plan-dates',days().map(iso=>button(weekend(iso)?'weekend':'',
-      [el('span','',formatDay(iso)),el('small','',iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free')],()=>{closeMenu();put(x,iso,part)}))),
+    // While a trip is on, only today and later. Something on an earlier day keeps that day in the list.
+    const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),ahead=days().filter(iso=>iso>=today||iso===x.day);
+    openMenu(at,parts,el('div','plan-dates',(ahead.length?ahead:days()).map(iso=>button(weekend(iso)?'weekend':'',
+      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free')],()=>{closeMenu();put(x,iso,part)}))),
       x.day?button('','Take off this day',()=>{closeMenu();wait(x)}):null,x.star?button('','Remove from plan',()=>{closeMenu();drop(x)}):null);
   }
   // A few matches from Google Maps. Nothing is kept until one is picked.
@@ -4782,7 +4828,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     const focusKey=focused?.closest?.('[data-event]')&&[focused.closest('[data-event]').dataset.event,focused.className];
     const kept=[ideas.scrollTop,column.scrollTop,main.scrollTop],top=()=>{ideas.scrollTop=main.scrollTop=0};
     tabsRow.replaceChildren(...tabs.map(([k,label])=>pressed(button('',label,()=>{tab=k;step='ideas';draw();top()}),k===tab)));
-    const choose=name=>{town=name;stage='';draw();top();column.scrollTop=0},options=towns.length>1?[...towns,everywhere]:[];
+    const choose=name=>{town=name;stage='';draw();top();column.scrollTop=0;toDay()},options=towns.length>1?[...towns,everywhere]:[];
     if(options.length>(!look?5:innerWidth>1000?4:0)){
       const select=attr(el('select'),{'aria-label':'Town'});
       select.append(...options.map(t=>new Option(t,t)));select.value=town;
@@ -4825,10 +4871,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
   if(!look)target(ideas,x=>{if(state(x)!=='idea')drop(x)});
   draw();
   if(!look&&saved.top?.due)findIdeas(false);
-  if(date){
-    const spot=column.querySelector('[data-date="'+date+'"]');
-    if(spot)column.scrollTop=spot.offsetTop-column.offsetTop-8;
-  }
+  toDay();
   closeButton.focus({preventScroll:true});
 }
 // The days of a trip in one row, under the guide's own bar. The day in view carries its name. A trip under way opens at today.
@@ -5105,7 +5148,7 @@ function pastTile(node,t) {
   node.classList.add('past-tile');
   node.classList.toggle('past-plain',!t.card&&!t.guide&&!t.destination?.cover);
   const state=tripState(t);
-  if(state)frame.append(el('span','trip-state'+(state==='Now'?' now':''),state));
+  if(state)frame.append(el('span','trip-state '+state.toLowerCase(),state));
   frame.append(title);
   title.textContent=tripCaption(t).replaceAll(' · ',' · '); // A line never starts with the dot.
   date.textContent=pastDate(t);
