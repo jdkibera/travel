@@ -36,7 +36,7 @@ const noTrip=i=>!data.trips[(i.letter?i.data.trip:(ev(i)||i).data.trip)];
 const settled=new Set();
 const letterRow=c=>{
   const t=c.card,name=t?(data.trips[t.trip]?.name||t.name):c.subject;
-  return {id:c.id,letter:c,state:c.state==='review'?'letter':'letter-'+c.state,archived:['approved','planned','closed'].includes(c.state)&&!settled.has(c.id),reasons:[],files:c.files||[],
+  return {id:c.id,letter:c,state:c.state==='review'?'letter':'letter-'+c.state,archived:['approved','closed'].includes(c.state)&&!settled.has(c.id),reasons:[],files:c.files||[],
     data:{type:'inbox',name,trip:t?t.trip||c.made:'',provider:t?t.bookings.length+(t.bookings.length===1?' booking':' bookings')+' from '+(c.sender||'an email'):'From '+(c.sender||'an email'),date:t?.start||''}};
 };
 const span=(a,b)=>!a?'Dates needed':!b||a===b?day(a):a.slice(0,7)===b.slice(0,7)?day(a).replace(/,/,'–'+Number(b.slice(8))+','):a.slice(0,4)===b.slice(0,4)?day(a).replace(/, \d{4}$/,'')+' – '+day(b):day(a)+' – '+day(b);
@@ -63,6 +63,7 @@ function letterDetail(i){
   if(c.state!=='review'){
     const label=data.trips[c.made]?tripLabel({trip:c.made,date:t.start}):'';
     return `<div class="line">${status(i)}${btn('letter-reopen',c.state==='closed'?'Reopen':'Undo','undo')}</div><h2>${esc(known?.name||t.name)}</h2><p>${esc(head)}</p>
+      ${c.state==='planned'?`<div class="actions letter-actions">${btn('letter-book','Booked','primary')}</div><p class="error" role="alert"></p>`:''}
       ${c.state==='closed'?'<p class="note">Closed. Nothing was booked.</p>':label?'<p>'+label.replace('</a>',' →</a>')+'</p>':''}${c.state==='closed'?'':t.bookings.map(letterBooking).join('')}${source}`;
   }
   const what=t.status==='cancelled'?'Cancels plans':known?(c.becomes?'Research trip, becomes booked':'Already on your list'):t.status==='research'?'New research trip':'New booked trip';
@@ -70,7 +71,7 @@ function letterDetail(i){
   return `<div class="line"><div class="tags">${status(i)}<small>${esc(what)}</small></div></div>
     <h2>${esc(known?.name||t.name)}</h2><p>${esc(head)}</p>
     ${c.doubts.length||t.sure<90?`<div class="note warning">${[t.sure<90?'I’m not sure about this trip. Check it before you approve.':'',...c.doubts].filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`:''}
-    <div class="actions letter-actions">${t.status==='cancelled'?btn('letter-approve','Cancel these','primary'):btn('letter-approve',t.bookings.length&&t.bookings.every(b=>b.change==='update')?'Update booking':'Booked','primary')+(canPlan(t)?btn('letter-plan','Planned'):'')}${btn('letter-fix','Fix')}${btn('letter-close','Not a booking','link')}</div><p class="error" role="alert"></p>
+    <div class="actions letter-actions">${t.status==='cancelled'?btn('letter-approve','Cancel these','primary'):btn('letter-approve',t.bookings.length&&t.bookings.every(b=>b.change==='update')?'Update booking':'Booked','primary')+(canPlan(t)?btn('letter-plan','Pending'):'')}${btn('letter-fix','Fix')}${btn('letter-close','Not a booking','link')}</div><p class="error" role="alert"></p>
     ${t.bookings.map(letterBooking).join('')||'<p>No bookings in this email.</p>'}
     ${t.open.length?`<div class="group"><h3>Good to know</h3><ul>${t.open.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${source}`;
 }
@@ -96,7 +97,7 @@ function letterFix(i){
       ${b.payments.map((p,k)=>`<div class="full grid" data-payment="${k}">${input('amount',p.amount,'text',p.paid?'Paid':'To pay')}${input('date',p.date,'date',p.paid?'Paid on':'Due')}</div>`).join('')}
       ${b.deadlines.map((d,k)=>`<div class="full grid" data-deadline="${k}">${input('what',d.what,'text','Deadline')}${input('date',d.date,'date','Until')}</div>`).join('')}
     </div></fieldset>`).join('')}
-    <p class="error" role="alert"></p><div class="actions"><button class="primary" type="submit" value="booked">${t.status==='cancelled'?'Cancel these':'Booked'}</button>${canPlan(t)?'<button type="submit" value="research">Planned</button>':''}</div></form>`;
+    <p class="error" role="alert"></p><div class="actions"><button class="primary" type="submit" value="booked">${t.status==='cancelled'?'Cancel these':'Booked'}</button>${canPlan(t)?'<button type="submit" value="research">Pending</button>':''}</div></form>`;
 }
 function bindLetterFix(i){
   const form=node('letterFix');if(!form)return;
@@ -127,11 +128,11 @@ async function actLetter(command,fields){
   try{
     await api('letter/'+c.letter,{index:c.index,command,...(fields?{fields}:{})});
     fixing='';
-    if(command==='reopen'){settled.delete(i.id);if(tab==='Archive')tab='All';}else{settled.add(i.id);tab='All';}
+    if(command==='reopen'){settled.delete(i.id);if(['Archive','Pending'].includes(tab))tab='All';}else{settled.add(i.id);tab='All';}
     tell('changed');
     if(!framed&&focusTrip&&command==='reopen')setFocus('',true);
     await reload(i.id);box.scrollTop=0;
-    toast({approve:fields?.status==='research'?'Planned, not booked. Undo is on this card.':'Booked. Undo is on this card.',close:'Closed. You can reopen it here.',reopen:'Back to review. Nothing from this card is booked.'}[command]);
+    toast({approve:fields?.status==='research'?'Pending, not booked yet. Undo is on this card.':'Booked. Undo is on this card.',book:'Booked. Undo is on this card.',close:'Closed. You can reopen it here.',reopen:'Back to review. Nothing from this card is booked.'}[command]);
   }catch(err){if(error)error.textContent=err.message;else toast(err.message);}
   finally{box.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);}
 }
@@ -260,7 +261,7 @@ node('setup').onclose=()=>{node('instructions').replaceChildren();node('pair').h
 window.addEventListener('pagehide',()=>lock('Sign in to Travel.'));
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 function status(i){
-  if(i.letter){const [label,style]={letter:['Review','wait'],'letter-waiting':['Waiting to be read',''],'letter-stuck':['Not read','wait'],'letter-approved':['Booked','good'],'letter-planned':['Planned',''],'letter-closed':['Not a booking','']}[i.state];return `<span class="pill ${style}">${label}</span>`;}
+  if(i.letter){const [label,style]={letter:['Review','wait'],'letter-waiting':['Waiting to be read',''],'letter-stuck':['Not read','wait'],'letter-approved':['Booked','good'],'letter-planned':['Pending','wait'],'letter-closed':['Not a booking','']}[i.state];return `<span class="pill ${style}">${label}</span>`;}
   if(i.resolution)return '<span class="pill">'+(i.resolution.outcome==='wontfix'?'WONTFIX':'Resolved')+'</span>';
   if(i.state==='reminder')return '<span class="pill wait">Review</span>';
   if(i.state==='auto'&&i.data.familyEntry)return '<span class="pill good">Booked · Family email</span>';
@@ -271,6 +272,7 @@ function status(i){
 }
 const pastRank=b=>data.trips[b.trip]?.history?1:0;
 function visible(name){
+  if(name==='Pending')return visible('All').filter(i=>i.state==='letter-planned');
   if(name==='Review')return data.items.filter(i=>pending(i)&&inFocus(i)).sort((a,b)=>Number(!a.letter)-Number(!b.letter)||Number(a.state==='reminder')-Number(b.state==='reminder')||(a.data.date||'').localeCompare(b.data.date||''));
   if(name==='Booked')return data.events.filter(e=>loose?!data.trips[e.data.trip]:framed&&!focusTrip?false:!focusTrip||e.data.trip===focusTrip).sort((a,b)=>pastRank(a.data)-pastRank(b.data)||(a.data.date+a.data.start).localeCompare(b.data.date+b.data.start)).map(e=>data.items.find(i=>i.target===e.id&&['auto','confirmed'].includes(i.state))).filter(Boolean);
   return data.items.filter(i=>inFocus(i)&&!i.inHistory&&!['history','earlier','unchanged'].includes(i.state)&&Boolean(i.archived)===(name==='Archive')).sort((a,b)=>Number(!a.letter)-Number(!b.letter)||Number(a.state==='reminder')-Number(b.state==='reminder')||pastRank(a.data)-pastRank(b.data));
@@ -289,11 +291,18 @@ function revealSelection(center=false){
 }
 new ResizeObserver(()=>revealSelection()).observe(node('rows'));
 let openedAt='';
+// What a booking is, and the one time worth knowing before it is opened.
+function inShort(b){
+  const kind={Lodging:'Stay',Restaurant:'Eat','Car Rental':'Car',Transportation:'Travel',Rail:'Train'}[b.type]||(['Tour','Activity','Event','Concert','Theatre'].includes(b.type)?'Do':b.type||'');
+  const later=b.endDate&&b.endDate!==b.date?new Date(b.endDate+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'',end=[later,b.end].filter(Boolean).join(', ');
+  return [kind,b.type==='Lodging'?later&&'to '+later:b.type==='Car Rental'?end&&'return '+end:b.type==='Flight'?end&&'lands '+end:b.type==='Parking'?end&&'to '+end:''].filter(Boolean).join(' · ');
+}
 function rows(){
   focusBar();
+  if(tab==='Pending'&&!visible('Pending').length)tab='All';
   const set=visible(tab);
   if(!set.some(i=>i.id===selected))selected=(set[0])?.id||'';
-  node('tabs').innerHTML=['All','Review','Booked','Archive'].map(t=>btn('tab/'+t,t+' '+visible(t).length,tab===t?'active':'')).join('');
+  node('tabs').innerHTML=['All','Review',...(visible('Pending').length?['Pending']:[]),'Booked','Archive'].map(t=>btn('tab/'+t,t+' '+visible(t).length,tab===t?'active':'')).join('');
   const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),byDay=Boolean(focusTrip)&&framed;
   const over=byDay&&(data.trips[focusTrip]?.end||'')<today;
   if(byDay)set.sort((a,b)=>(a.data.date||'').localeCompare(b.data.date||'')||(a.data.start||'').localeCompare(b.data.start||''));
@@ -304,7 +313,7 @@ function rows(){
     const on=b.date||'',gone=on&&on<today&&!over?' gone-by':'',head=on===last?'':`<h3 class="day-line${gone}" data-date="${esc(on)}">${on?esc(new Date(on+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}))+(on===today?' · Today':''):'No date yet'}</h3>`;
     last=on;
     const plain=!i.letter&&['auto','confirmed'].includes(i.state)&&!i.resolution;
-    return head+`<button data-do="select/${i.id}" aria-current="${i.id===selected}" class="row${gone}${i.id===selected?' selected':''}"><span class="when">${esc(b.start||'')}</span><strong>${esc(b.name)}</strong>${plain?tab==='Booked'?'':'<span class="pill good">Booked</span>':status(i)}</button>`;
+    return head+`<button data-do="select/${i.id}" aria-current="${i.id===selected}" class="row${gone}${i.id===selected?' selected':''}"><span class="when">${esc(b.start||'')}</span><span><strong>${esc(b.name)}</strong>${plain&&inShort(b)?`<small class="in-short">${esc(inShort(b))}</small>`:''}</span>${plain?tab==='Booked'?'':'<span class="pill good">Booked</span>':status(i)}</button>`;
   }).join('')||`<div class="empty"><p>${tab==='Review'?'Nothing to review.':'No bookings here yet.'}</p></div>`;
   if(byDay&&openedAt!==tab){
     openedAt=tab;
@@ -578,7 +587,7 @@ function detail(){
 function draw(){
   node('sync').hidden=node('automatic').hidden=!data.gmail;
   node('automatic').textContent=data.checked?'Gmail settings':'Connect Gmail';
-  node('description').textContent=visible('Booked').length+' booked · '+visible('Review').length+' to review'+
+  node('description').textContent=visible('Booked').length+' booked · '+(visible('Pending').length?visible('Pending').length+' pending · ':'')+visible('Review').length+' to review'+
     (data.checked?' · Checked '+time(data.checked*1000):data.gmail?' · Manual checks':'');
   node('foot').textContent=data.places+' saved places · '+data.decisions+' learning decisions';
   rows();detail();
@@ -592,6 +601,8 @@ function bookingAddress(i,replace=false){
 function followBooking(){
   if(!data)return;
   readFocus();
+  const sent=location.hash.match(/^#at=((?:booking|review)\/[1-9]\d*)$/);
+  if(sent)history.replaceState(null,'','/travel/reservations/'+sent[1]+'/');
   const path=location.pathname.replace(/\/?$/,'/');
   const route=path.match(/^\/travel\/reservations\/(booking|review)\/[1-9]\d*\/$/);
   const legacy=location.hash.match(/^#(booking|review)=([\w-]+)$/);
@@ -652,6 +663,7 @@ async function onAction(command){
   if(op==='all-trips'){setFocus('');tab='All';draw();}
   if(op==='letter-approve')await actLetter('approve',cur().letter.card.status==='research'?{status:'booked'}:undefined);
   if(op==='letter-plan')await actLetter('approve',{status:'research'});
+  if(op==='letter-book')await actLetter('book');
   if(op==='letter-close')await actLetter('close');
   if(op==='letter-reopen')await actLetter('reopen');
   if(op==='letter-fix'){fixing=selected;detail();node('detail').scrollTop=0;node('letterFix').elements.trip.focus();}
