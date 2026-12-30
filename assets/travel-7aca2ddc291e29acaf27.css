@@ -1328,7 +1328,7 @@ dialog.book-dialog{width:min(96%,590px);color:#26394d;padding:0 clamp(16px,4vw,3
 .change-row small{display:block;font:400 12px/1.4 system-ui,sans-serif;color:var(--muted)}
 .change-times{display:flex;align-items:center;gap:6px;flex:none}
 .change-times input{width:104px;min-height:40px;box-sizing:border-box;padding:6px 8px;border:1px solid #afc7cc;border-radius:7px;background:#fff;color:var(--body);font:400 16px/1.4 system-ui,sans-serif}
-.change-use{border:0;background:none;padding:0;color:var(--sea);font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
+.change-use{border:0;background:none;padding:0;min-height:0;color:var(--sea);font:600 12px/1.4 system-ui,sans-serif;cursor:pointer}
 .flight-check{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:10px 0}
 .flight-check p{margin:0}
 .flight-check p:empty{display:none}
@@ -1576,6 +1576,8 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-window .plan-name{font:600 16.5px/1.3 var(--text);color:var(--ink);text-align:left}
 .plan-name:hover{color:var(--sea)}
 .plan-tag{font:500 12px var(--ui);color:var(--muted);background:#eef0ee;border-radius:4px;padding:2px 7px;white-space:nowrap}
+.plan-closed{font:600 12px/1.4 var(--ui);color:#a4391f}
+.plan-label .plan-closed{display:block}
 .plan-facts{font:500 12.5px/1.45 var(--ui);color:#7a5a2c}
 .plan-window .plan-look{font:500 12.5px var(--ui);min-height:0;padding:2px 0;color:var(--sea);white-space:nowrap}
 .plan-again:disabled{opacity:.7;cursor:default}

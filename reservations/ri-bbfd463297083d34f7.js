@@ -65,7 +65,10 @@ function spotChoice(i,n){
   if(!s)return '<div class="spots" aria-live="polite"><p class="small">Looking on Google Maps…</p></div>';
   const rows=s.places[n]||[],picked=s.pick[n]||'';
   if(!rows.length)return '<p class="small">No match on Google Maps. It will be added as it is.</p>';
-  const one=p=>`<label class="spot"><input type="radio" name="spot-${n}" value="${esc(p.place)}" ${picked===p.place?'checked':''}>${p.pic?`<img src="${esc(p.pic)}" alt="">`:'<span class="glyph">'+icon('Activity')+'</span>'}<span><b>${esc(p.name)}</b><small>${esc([p.rating?'★ '+p.rating+(p.reviews?' ('+p.reviews.toLocaleString('en-US')+')':''):'',p.kind].filter(Boolean).join(' · '))}</small><small>${esc(p.address)}</small></span></label>`;
+  // Said now, a day that is closed can still be changed. Holiday hours count only for the coming week.
+  const day=i.letter.card.bookings[n]?.date||'',said=p=>day?p.hours?.[['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][new Date(day+'T12:00').getDay()]]||'':'';
+  const shut=p=>/^closed\b/i.test(said(p))&&(!/\(/.test(said(p))||Math.abs(new Date(day)-Date.now())<6*864e5);
+  const one=p=>`<label class="spot"><input type="radio" name="spot-${n}" value="${esc(p.place)}" ${picked===p.place?'checked':''}>${p.pic?`<img src="${esc(p.pic)}" alt="">`:'<span class="glyph">'+icon('Activity')+'</span>'}<span><b>${esc(p.name)}</b><small>${esc([p.rating?'★ '+p.rating+(p.reviews?' ('+p.reviews.toLocaleString('en-US')+')':''):'',p.kind].filter(Boolean).join(' · '))}</small><small>${esc(p.address)}</small>${shut(p)?'<small class="shut">Google lists it as closed that day</small>':''}</span></label>`;
   const more=rows.slice(1);
   return `<fieldset class="spots"><legend>Is it this one?</legend>${one(rows[0])}${more.length?`<details ${more.some(p=>p.place===picked)?'open':''}><summary>${more.length} other ${more.length===1?'match':'matches'}</summary>${more.map(one).join('')}</details>`:''}
     <label class="spot plain"><input type="radio" name="spot-${n}" value="" ${picked?'':'checked'}><span>No, add it as it is</span></label></fieldset>`;
@@ -667,6 +670,9 @@ window.addEventListener('hashchange',()=>{if(location.hash)revisit();});
 async function reload(id){
   const initial=!data;
   data=await api('list');
+  // A booking's times can be corrected after it was read. The list shows what the booking says now.
+  const booked=new Map(data.events.map(e=>[e.id,e.data]));
+  for(const i of data.items){const b=['auto','confirmed'].includes(i.state)&&booked.get(i.target);if(b)i.data={...i.data,start:b.start,end:b.end,minutes:b.minutes}}
   data.items=[...(data.letters||[]).map(letterRow),...data.items];
   if(id)selected=id;
   if(initial)followBooking();
