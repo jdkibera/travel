@@ -899,28 +899,16 @@ function dayHeader(day, open, send, select, actions) {
     return attr(button('icon-button',icon(name.toLowerCase()),()=>send(name.toLowerCase())),
       {title:desc,'aria-label':desc});
   }));
-  const quick=el('dl','quick',day.groups.map(group=>{
+  // Each line is made once. The order of the day only moves it.
+  const lines=new Map((day.agenda||[]).map(e=>[e,[eventBrief(e,day.date),e.type==='Lodging'?null:eventDetail(e,day.date)]]));
+  const quick=el('dl','quick',day.agenda?[]:day.groups.map(group=>{
     const dd=el('dd');
-    if(day.agenda && group.items.length) {
-      dd.append(...group.items.map(it=>eventBrief(it.event,day.date)));
-    } else quickList(group).forEach((parts,i)=>{
+    quickList(group).forEach((parts,i)=>{
       if (i) dd.append(attr(el('span','sep',' · '),{'aria-hidden':'true'}));
       dd.append(...rich(parts));
     });
     return el('div','quick-line',el('dt','',group.label),dd);
   }));
-  if(day.agenda) {
-    if(!day.agenda.length && day.stayLabel)
-      quick.append(el('div','quick-line',el('dt','','Stay'),el('dd','',day.stayLabel)));
-    for(const [label,events] of [['Stay',day.nights],['Travel',day.travel]]) if(events.length) {
-      quick.prepend(el('div','quick-line commitments',el('dt','',label),
-        el('dd','',events.map(e=>eventBrief(e,day.date)))));
-    }
-  }
-  if(day.agenda&&!quick.childElementCount&&planOn()){
-    const go=attr(button('text-link plan-free','Plan this day',()=>openPlan('map',go)),{'aria-label':'Plan '+label});
-    quick.append(el('div','quick-line',el('dt','','Free'),el('dd','',go)));
-  }
   const close=attr(crossButton('fold','Close '+label,()=>select(null)),{'data-fold':''});
   const stay=day.stay;
   const stayCard=day.agenda?show(el('section','night',el('h3','','Stay'),
@@ -932,9 +920,8 @@ function dayHeader(day, open, send, select, actions) {
     el('figure','wide',picture(day.photo,day.alt,'scene'),
       el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title),
         field('p','',rich(day.summary)))),
-    day.agenda?show(el('section','notes',el('h3','','Travel'),
-      day.travel.map(e=>eventDetail(e,day.date,'div'))),day.travel.length):section('Travel',stack(day.events),'notes'),dayWarnings(day),
-    el('div','columns',day.groups.map(group=>el('section','listcol',
+    day.agenda?null:section('Travel',stack(day.events),'notes'),dayWarnings(day),
+    el('div','columns',day.agenda?[]:day.groups.map(group=>el('section','listcol',
       el('h3','',group.label),
       collection('ul','',group.items,item=>item.event?eventDetail(item.event,day.date):el('li','',rich(item.body))),
       show(el('p','empty','None planned'),!group.items.length)))),
@@ -950,8 +937,53 @@ function dayHeader(day, open, send, select, actions) {
     show(quick,!yes);
     if(yes){const rows=[...panel.querySelectorAll('.event-detail')];rows.forEach(n=>n.classList.remove('by-cross'));rows.filter(n=>n.getClientRects().length).pop()?.classList.add('by-cross')}
   }
+  function arrange() {
+    const timed=dayOrder()==='time',warnings=[...panel.querySelectorAll(':scope>.day-advice,:scope>.warnings')],columns=panel.querySelector(':scope>.columns');
+    const list=events=>el('ul','day-lines',events.map(e=>lines.get(e)[1]));
+    const brief=(label,events,cls='')=>el('div','quick-line'+cls,el('dt','',label),el('dd','',events.map(e=>lines.get(e)[0])));
+    const groups=timed?timeOfDay(day):day.groups.map(g=>[g.label,g.items.map(it=>it.event)]);
+    const travel=!timed&&day.travel.length?day.travel:null,stay=day.nights.length?brief('Stay',day.nights,' commitments'):null;
+    quick.replaceChildren(...[travel&&brief('Travel',travel,' commitments'),!timed&&stay,
+      ...groups.map(([label,events])=>events.length?brief(label,events):el('div','quick-line',el('dt','',label),el('dd','','None planned'))),timed&&stay].filter(Boolean));
+    if(!day.agenda.length&&day.stayLabel)quick.append(el('div','quick-line',el('dt','','Stay'),el('dd','',day.stayLabel)));
+    if(!quick.childElementCount&&planOn()){
+      const go=attr(button('text-link plan-free','Plan this day',()=>openPlan('map',go)),{'aria-label':'Plan '+label});
+      quick.append(el('div','quick-line',el('dt','','Free'),el('dd','',go)));
+    }
+    panel.querySelector(':scope>.notes')?.remove();
+    if(travel)(warnings[0]||columns).before(el('section','notes',el('h3','','Travel'),list(travel)));
+    columns.replaceChildren(...groups.map(([label,events])=>el('section','listcol',el('h3','',label),list(events),show(el('p','empty','None planned'),!events.length))));
+    if(root.classList.contains('expanded'))expanded(true);
+  }
+  if(day.agenda)arrange();
   expanded(false);
-  return {root,fold,expanded,day};
+  return {root,fold,expanded,day,arrange:day.agenda?arrange:()=>{}};
+}
+// How the lines of a day are ordered: by the clock, or by kind. Each browser remembers its own.
+function dayOrder(){try{return localStorage.getItem('kibera-travel:day-order')==='type'?'type':'time'}catch{return 'time'}}
+// The part of a day an event belongs to: its own time, the slot picked in Plan, or the words it opens with.
+function dayPart(e,iso) {
+  const clock=(e.date===iso?e.start:e.endDate===iso?e.end:'')||'',at=/^\d{1,2}:\d\d/.test(clock)?clock.padStart(5,'0'):'';
+  if(at)return [planParts[at<'12:00'?0:at<'17:00'?1:2],at];
+  if(planParts.includes(e.part))return [e.part,'99'];
+  const word=/^(?:(breakfast|morning|sunrise)|(lunch|afternoon)|(dinner|evening|sunset|midnight|tonight))\b/i.exec((e.description||'').trim())||/^(?:(breakfast|morning|sunrise)|(lunch|afternoon)|(dinner|evening|sunset|midnight|tonight))\b/i.exec(e.name);
+  if(!word)return ['Any Time','99'];
+  return word[1]?['Morning','99']:word[2]?['Afternoon',/lunch/i.test(word[2])?'12:30':'99']:['Evening',/dinner/i.test(word[3])?'19:00':'99'];
+}
+function timeOfDay(day) {
+  const found=day.agenda.filter(e=>e.type!=='Lodging').map(e=>[e,...dayPart(e,day.date)]);
+  return planParts.map(part=>[part==='Any Time'?'Any time':part,found.filter(f=>f[1]===part).sort((a,b)=>a[2]<b[2]?-1:a[2]>b[2]?1:0).map(f=>f[0])]).filter(([,events])=>events.length);
+}
+function orderTool(rows) {
+  const word=()=>dayOrder()==='time'?'By time':'By type';
+  const flip=attr(button('order-open','',()=>{
+    try{localStorage.setItem('kibera-travel:day-order',dayOrder()==='time'?'type':'time')}catch{}
+    const near=rows.find(r=>r.root.getBoundingClientRect().bottom>120&&r.root.getClientRects().length)?.root,top=near?.getBoundingClientRect().top;
+    rows.forEach(r=>r.arrange());name();
+    if(near)scrollBy(0,near.getBoundingClientRect().top-top);
+  }),{});
+  const name=()=>{flip.replaceChildren(el('span','order-by','By '),dayOrder());attr(flip,{'aria-label':'Days are ordered '+word().toLowerCase()+'. Switch to '+(dayOrder()==='time'?'type':'time'),title:dayOrder()==='time'?'Show by See, Do, Eat':'Show by time of day'})};
+  name();return flip;
 }
 
 function dayActions(day, pins, openMap, openStays) {
@@ -1386,46 +1418,92 @@ function packingStops(data,now) {
   }).sort((a,b)=>a.dates[0].localeCompare(b.dates[0]));
 }
 
-// Surface omissions even if one stop on the same day does have weather.
-function packingGaps(days,stops) {
-  const covered=new Set(stops.flatMap(s=>s.place.locations));
-  const dates=new Set(stops.flatMap(s=>s.dates));
-  const gaps=new Map();
-  for(const day of days) {
-    const missing=day.locations.filter(name=>!covered.has(name));
-    if(!day.locations.length&&!dates.has(day.date)) missing.push(day.transport?'Transit':'No location');
-    for(const name of missing) {
-      if(!gaps.has(name)) gaps.set(name,[]);
-      gaps.get(name).push(day.date);
-    }
-  }
-  return [...gaps].map(([name,ds])=>name+' · '+packingDates(ds));
+// One forecast for the page: the date row and the packing list read the same answer, kept for half an hour.
+// Only a town's coordinates are sent, never dates, addresses or names.
+const townForecasts=new Map();
+function townForecast(lat,lon) {
+  const key=lat+','+lon,kept=townForecasts.get(key);
+  if(kept&&Date.now()-kept.at<1800000)return kept.reply;
+  const reply=(async()=>{
+    const params=new URLSearchParams({latitude:lat,longitude:lon,current:'temperature_2m,weather_code,is_day',
+      daily:'weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max',
+      temperature_unit:'fahrenheit',wind_speed_unit:'mph',timezone:'auto',forecast_days:16});
+    const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,
+      {signal:AbortSignal.timeout(10000),credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
+    if(!response.ok)throw Error('No weather response');
+    const {daily,daily_units:u,current}=await response.json(),days=new Map();
+    if(u.temperature_2m_min!=='°F'||u.precipitation_probability_max!=='%'||!Array.isArray(daily.time))throw Error('Unexpected forecast');
+    daily.time.forEach((date,i)=>{
+      const [lo,hi,wet,wind,code]=['temperature_2m_min','temperature_2m_max','precipitation_probability_max','wind_speed_10m_max','weather_code'].map(k=>daily[k][i]);
+      if([lo,hi,wet,wind,code].every(Number.isFinite)&&lo>=-150&&hi<=160&&lo<=hi&&wet>=0&&wet<=100)
+        days.set(date,{lo:Math.round(lo),hi:Math.round(hi),wet:Math.round(wet),wind:Math.round(wind),sky:skyOf(code)});
+    });
+    const now=Number.isFinite(current?.temperature_2m)?{temp:Math.round(current.temperature_2m),sky:skyOf(current.weather_code,!current.is_day)}:null;
+    return {days,now};
+  })();
+  townForecasts.set(key,{at:Date.now(),reply});
+  reply.catch(()=>townForecasts.delete(key));
+  return reply;
 }
-
-// A checked forecast uses public reference coordinates, never the trip dates,
-// booking addresses, private URLs or traveler details. Match days locally.
-async function packingForecast(stop,signal) {
-  const params=new URLSearchParams({latitude:stop.place.lat,longitude:stop.place.lon,
-    daily:'temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max',
-    temperature_unit:'fahrenheit',wind_speed_unit:'mph',timezone:'auto',forecast_days:16});
-  const response=await fetch('https://api.open-meteo.com/v1/forecast?'+params,
-    {signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
-  if(!response.ok) throw Error('No weather response');
-  const {daily,daily_units:u}=await response.json();
-  if(u.temperature_2m_min!=='°F'||u.temperature_2m_max!=='°F'||
-    u.precipitation_probability_max!=='%'||!['mp/h','mph'].includes(u.wind_speed_10m_max)||
-    !Array.isArray(daily.time)||daily.time[0]!==stop.today) throw Error('Unexpected forecast');
-  const rows=new Map();
-  for(const date of stop.upcoming) {
-    const i=daily.time.indexOf(date);
-    if(i<0) continue;
-    const row=[daily.temperature_2m_min[i],daily.temperature_2m_max[i],
-      daily.precipitation_probability_max[i],daily.wind_speed_10m_max[i]];
-    const [lo,hi,chance,wind]=row;
-    if(row.every(Number.isFinite)&&lo>=-150&&hi<=160&&lo<=hi&&chance>=0&&chance<=100&&wind>=0&&wind<=300)
-      rows.set(date,row.map(Math.round));
+function skyOf(code,night=false) {
+  if(code<=1)return night?'moon':'sun';
+  return code===2?'part':code===3?'cloud':code<=48?'fog':code>=95?'storm':(code>=71&&code<=77)||code===85||code===86?'snow':'rain';
+}
+const skyWords={sun:'Sunny',moon:'Clear',part:'Partly cloudy',cloud:'Cloudy',fog:'Fog',rain:'Rain',snow:'Snow',storm:'Thunderstorms'};
+function skyIcon(sky) {
+  const cloud='M7 18.500h10a4 4 0 0 0 .6-7.950A6 6 0 0 0 6.200 9.700 4.450 4.450 0 0 0 7 18.500z',high='M7 14.500h10a3.700 3.700 0 0 0 .6-7.300A5.600 5.600 0 0 0 6.900 6.400 4.100 4.100 0 0 0 7 14.500z';
+  const paths={sun:'M12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM12 2v2.200M12 19.800V22M2 12h2.200M19.800 12H22M4.900 4.900l1.600 1.600M17.500 17.500l1.600 1.600M4.900 19.100l1.600-1.600M17.500 6.500l1.600-1.600',
+    moon:'M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z',part:'M9 20h8.500a3.300 3.300 0 0 0 .4-6.570A5 5 0 0 0 8.500 12.900 3.600 3.600 0 0 0 9 20zM5.200 12.800A4 4 0 1 1 12 8.600M8.500 2v1.500M2.200 8.500h1.500M4 4l1.100 1.100M13 4l-1.100 1.100',
+    cloud,fog:high+'M5 18h14M8 21h8',rain:high+'M8.500 17.500l-1 3M12.500 17.500l-1 3M16.500 17.500l-1 3',snow:high+'M8 18.500v.1M12 18.500v.1M16 18.500v.1M10 21.500v.1M14 21.500v.1',storm:high+'M13 15.500l-2.500 3.500h3L11 22.500'};
+  return svgNode('svg',{viewBox:'0 0 24 24','aria-hidden':'true',class:'glyph sky sky-'+sky},svgNode('path',{d:paths[sky]}));
+}
+// The town a day is spent in. A pin is rounded to about ten kilometers, so no address is sent.
+function dayTown(data,day) {
+  const known=(data.packingFacts?.weather||[]).find(p=>p.dates.includes(day.date)||day.locations.some(n=>p.locations.includes(n)));
+  if(known)return {name:known.name,lat:known.lat,lon:known.lon};
+  const pin=[...(day.nights||[]).filter(e=>e.endDate>day.date),...(day.nights||[]),...(day.agenda||[]).filter(e=>e.type==='Activity')].find(hasPoint);
+  return pin?{name:day.locations[0]||pin.town||'',lat:Math.round(pin.lat*10)/10,lon:Math.round(pin.lon*10)/10}:null;
+}
+// Sun or cloud beside each coming day. Today shows the temperature, and the days ahead on a hover or a tap.
+async function dateWeather(data,row,buttons,signal) {
+  const today=new Intl.DateTimeFormat('sv-SE').format(new Date());
+  const coming=data.days.filter(d=>d.date>=today&&Date.parse(d.date)-Date.parse(today)<16*86400000).map(d=>[d,dayTown(data,d)]).filter(([,town])=>town);
+  if(!coming.length)return;
+  const said=(await Promise.all(coming.map(([d,town])=>townForecast(town.lat,town.lon).then(f=>({day:d,town,...f.days.get(d.date),now:f.now}),()=>null)))).filter(f=>f?.sky);
+  if(signal.aborted||!said.length)return;
+  row.querySelectorAll('.day-sky,.sky-now').forEach(n=>n.remove());
+  const words=f=>skyWords[f.sky]+', '+f.lo+'–'+f.hi+'°F, '+f.wet+'% chance of rain';
+  for(const f of said) {
+    const node=buttons.get(f.day.date);
+    if(f.day.date===today&&f.now){node.after(nowChip(f));continue}
+    node.querySelector('span').after(el('span','day-sky',skyIcon(f.sky)));
+    node.title=words(f);
+    node.setAttribute('aria-label',formatDay(f.day.date)+', '+f.day.title+'. '+words(f));
   }
-  return rows;
+  function nowChip(first) {
+    const towns=new Set(said.map(f=>f.town.name)).size>1;
+    const panel=attr(el('div','sky-panel',el('strong','',towns?'Forecast':'Forecast · '+first.town.name),
+      el('ul','',said.map(f=>el('li','',el('span','sky-date',f.day.date===today?'Today':new Date(f.day.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'})+' '+Number(f.day.date.slice(8))),
+        attr(el('span','sky-pic',skyIcon(f.sky)),{role:'img','aria-label':skyWords[f.sky]}),el('span','sky-range',f.lo+'–'+f.hi+'°'),el('span','sky-wet',f.wet+'% rain'),towns?el('span','sky-town',f.town.name):null))),
+      outbound('Open-Meteo','https://open-meteo.com/')),{hidden:''});
+    const chip=attr(button('sky-now',[skyIcon(first.now.sky),el('span','',first.now.temp+'°')],e=>set(e.pointerType==='mouse'||!wrap.classList.contains('open'))),{'aria-expanded':'false','aria-label':'Now '+first.now.temp+'°F, '+skyWords[first.now.sky].toLowerCase()+'. Show the forecast'});
+    const wrap=el('span','sky-now',chip,panel);chip.className='sky-chip';
+    let leave;
+    function set(open) {
+      wrap.classList.toggle('open',open);panel.hidden=!open;chip.setAttribute('aria-expanded',String(open));
+      if(!open)return;
+      const at=chip.getBoundingClientRect();
+      panel.style.left='0';
+      panel.style.top=at.bottom+2+'px';panel.style.left=Math.max(8,Math.min(at.left,document.documentElement.clientWidth-panel.offsetWidth-8))+'px';
+    }
+    wrap.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){clearTimeout(leave);if(!wrap.classList.contains('open'))set(true)}});
+    wrap.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')leave=setTimeout(()=>set(false),140)});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')set(false)},{signal});
+    document.addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))set(false)},{signal});
+    window.addEventListener('scroll',()=>set(false),{passive:true,signal});
+    row.addEventListener('scroll',()=>set(false),{passive:true,signal});
+    return wrap;
+  }
 }
 
 function packingWeather(stops,forecasts) {
@@ -1561,112 +1639,43 @@ function packingTips(data,weather,comparison) {
 }
 
 function packingDrawer(data) {
-  const content=el('div','pack-guide');
-  const panel=attr(el('section','pack-advice',el('div','pack-slide',content)),
+  const panel=attr(el('section','pack-advice',el('div','pack-slide',el('div','pack-guide'))),
     {id:'packing-advice','aria-labelledby':'packing-trigger'});
   const toggle=attr(button('text-link pack-toggle','What to pack',()=>setOpen(panel.inert)),
     {id:'packing-trigger','aria-controls':panel.id,'aria-expanded':'false'});
-  const historyURL='https://open-meteo.com/en/docs/historical-weather-api';
-  const weatherURL='https://open-meteo.com/en/docs';
-  const comparison=comparisonWeather(data);
-  const policies=data.packingFacts?.policies||[];
-  const weather=el('div','pack-conditions');
-  const tips=el('dl','pack-tips');
-  const status=attr(el('p','pack-update'),{'aria-live':'polite'});
-  const refresh=button('text-link pack-refresh','Check forecast',updateForecast);
-  const forecast=el('div','pack-forecast',refresh,status);
+  const comparison=comparisonWeather(data),policies=data.packingFacts?.policies||[];
+  const weather=attr(el('div','pack-conditions'),{'aria-live':'polite'}),tips=el('dl','pack-tips');
   const notes=policies.map(rule=>el('p','pack-policy',
     el('strong','',rule.kind==='required'?'Required':'Check your booking'),
     ' · '+packingDates(rule.dates)+' · '+rule.fact+' ',outbound(rule.source.text,rule.source.url)));
-  const collapse=button('text-link pack-collapse','Hide suggestions ↑',()=>{
-    setOpen(false);
-    toggle.focus({preventScroll:true});
-    toggle.scrollIntoView({block:'nearest'});
-  });
-  const summary=el('div','pack-guidance',el('div','pack-outlook',weather,forecast),tips,
-    el('div','pack-foot',el('div','',notes.length?notes:
-      el('p','pack-optional','Suggestions only. No specific gear requirements recorded.')),collapse));
-  content.append(summary);
-  let stops=[],active;
+  panel.querySelector('.pack-guide').append(el('div','pack-guidance',weather,tips,notes.length?el('div','pack-foot',notes):null));
+  let stops=[],turn=0;
   const forecasts=new Map();
 
   function render() {
     const rows=packingWeather(stops,forecasts);
-    const lines=rows.map(w=>{
-      const place=w.place;
-      const detail=w.live?'Peak precipitation chance '+w.wet+'% · Wind up to '+w.wind+' mph':
-        w.wet+'% wet days';
-      return el('div','pack-place',
-        attr(outbound(place.name,place.source.url),{title:place.source.text+' local forecast',
-          'aria-label':place.name+' weather from '+place.source.text}),
-        el('span','pack-period',packingDates(w.dates)),
-        el('span','pack-weather-kind',w.live?'Forecast':'Typical'),
-        el('strong','',w.low+'–'+w.high+'°F'),el('span','pack-conditions-detail',detail));
-    });
-    if(lines.length) {
-      const source=el('p','pack-source');
-      if(rows.some(w=>!w.live)) source.append('Average lows and highs · Wet days have ≥1 mm of precipitation · ',
-        outbound('Open-Meteo ERA5, 1991–2020',historyURL));
-      if(rows.some(w=>w.live)) source.append(source.childNodes.length?' · ':'',outbound('Open-Meteo forecast',weatherURL));
-      weather.replaceChildren(...lines,source);
-    } else {
-      const note=comparison?comparison.period+' · The destination comparison suggests '+
-        (comparison.low>=70?'warm days and evenings. ':comparison.low<=35?'cold nights. ':'layering for changing temperatures. ')+
-        'Choose a destination for a local forecast.':
-        data.days.length?'No local weather reference yet. Check conditions before departure.':
-        'Choose dates and a destination for a local forecast. These are general suggestions.';
-      weather.replaceChildren(el('p','',note+' ',outbound('World weather','https://worldweather.wmo.int/en/home.html')));
-    }
-    const gaps=packingGaps(data.days,stops);
-    if(gaps.length) weather.append(el('p','pack-source','No weather estimate for '+gaps.join(' / ')+'.'));
-    tips.replaceChildren(...packingTips(data,rows,comparison).map(({heading,tip})=>
-      el('div','',el('dt','',heading),el('dd','',tip))));
+    weather.replaceChildren(...rows.map(w=>el('div','pack-place',el('strong','',w.place.name),el('span','pack-period',packingDates(w.dates)),
+      el('span','pack-range',w.low+'–'+w.high+'°F'),el('span','pack-wet',w.live?'up to '+w.wet+'% chance of rain':w.wet+'% wet days'))));
+    if(rows.length)weather.append(el('p','pack-source',rows.every(w=>w.live)?'Forecast from ':rows.some(w=>w.live)?'Forecast where dates are close, the seasonal average for the rest. From ':'Seasonal averages from ',outbound('Open-Meteo','https://open-meteo.com/')));
+    else weather.append(el('p','pack-source',comparison?comparison.period+': '+(comparison.low>=70?'warm days and evenings.':comparison.low<=35?'cold nights.':'layers for changing temperatures.'):'No local weather yet.'));
+    tips.replaceChildren(...packingTips(data,rows,comparison).map(({heading,tip})=>el('div','',el('dt','',heading),el('dd','',tip))));
     syncLinks(panel);
   }
-
-  async function updateForecast() {
-    if(active) return;
-    const request=active=new AbortController();
-    const timeout=setTimeout(()=>request.abort(),10000);
-    refresh.disabled=true;
-    status.textContent='Checking local forecasts…';
-    const wanted=stops.filter(s=>s.upcoming.length);
-    const replies=await Promise.allSettled(wanted.map(s=>packingForecast(s,request.signal)));
-    clearTimeout(timeout);
-    if(active!==request) return;
-    active=null;
-    forecasts.clear();
-    let matched=0;
-    replies.forEach((reply,i)=>{
-      if(reply.status==='fulfilled'&&reply.value.size) {
-        forecasts.set(wanted[i].place,reply.value);
-        matched+=reply.value.size;
-      }
-    });
-    const total=stops.reduce((n,s)=>n+s.dates.length,0);
-    const stamp=new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-    status.textContent=matched?'Checked at '+stamp+'.'+(matched<total?' Other listed weather uses seasonal averages.':''):
-      'Forecast unavailable. Seasonal averages are still shown.';
-    refresh.disabled=false;
-    refresh.textContent=matched?'Refresh forecast':'Try again';
-    render();
-  }
-
-  function setOpen(open) {
-    active?.abort();
-    active=null;
+  async function setOpen(open) {
+    const mine=++turn;
     toggle.setAttribute('aria-expanded',String(open));
     panel.inert=!open;
     panel.setAttribute('aria-hidden',String(!open));
-    if(open) {
-      stops=packingStops(data,new Date());
-      forecasts.clear();
-      show(forecast,stops.some(s=>s.upcoming.length));
-      status.textContent='Only town coordinates go to Open-Meteo. Dates stay on your device.';
-      refresh.disabled=false;
-      refresh.textContent='Check forecast';
-      render();
-    } else syncLinks(panel);
+    if(!open)return syncLinks(panel);
+    // Once a trip is under way only the days ahead matter.
+    stops=packingStops(data,new Date()).map(s=>({...s,dates:s.dates.some(d=>d>=s.today)?s.dates.filter(d=>d>=s.today):s.dates}));
+    if(stops.some(s=>s.upcoming.length))stops=stops.filter(s=>s.dates.at(-1)>=s.today);
+    render();
+    await Promise.allSettled(stops.filter(s=>s.upcoming.length).map(async s=>{
+      const {days}=await townForecast(s.place.lat,s.place.lon);
+      forecasts.set(s.place,new Map(s.upcoming.filter(d=>days.has(d)).map(d=>{const f=days.get(d);return [d,[f.lo,f.hi,f.wet,f.wind]]})));
+    }));
+    if(mine===turn&&forecasts.size)render();
   }
   panel.inert=true;
   panel.setAttribute('aria-hidden','true');
@@ -1819,7 +1828,7 @@ function guidePage(source,latestPacking) {
     ['stays',show(button('','Stays & Meals',e=>overlay.open('stays',e.currentTarget)),data.lodging.length||data.meals.length)],
     ...(data.packing?[['packing',packing]]:[])
   ])),{role:'group','aria-label':'Guide sections'});
-  const nav=attr(el('nav','filters',toolbar,strip,el('div','trip-actions',show(data.dates?peek('count-when',button('count-open',count,()=>{}),el('span','',data.dates)):count,days.length),tripTools)),
+  const nav=attr(el('nav','filters',toolbar,strip,el('div','trip-actions',show(data.dates?peek('count-when',button('count-open',count,()=>{}),el('span','',data.dates)):count,days.length),data.agenda&&days.length?orderTool(rows):null,tripTools)),
     {'aria-label':'Guide sections, itinerary filters and trip tools'});
   const itinerary=show(attr(el('section','itinerary',rows.map(row=>row.root)),
     {'aria-label':'Daily itinerary'}),days.length);
@@ -2746,6 +2755,53 @@ function packingList(data,dismiss) {
   const pane=el('section','pack-pane',heading,actions,advice.panel,grid,crossButton('pack-close','Close packing list',dismiss));
   return {pane,resetPacking:()=>{advice.reset();if(editing)edit.click()}};
 }
+// A trip's name, changed where it is read. Its address stays, so links keep working.
+function renameTool(key,source,signal) {
+  const title=document.querySelector('.hero h1');
+  if(!key||!title||!account?.manager||title.querySelector('.name-edit'))return;
+  const open=attr(button('name-edit',svgNode('svg',{viewBox:'0 0 24 24','aria-hidden':'true',class:'glyph'},svgNode('path',{d:'M4 20l1-4.500L16.500 4a1.800 1.800 0 0 1 2.600 0l.9.900a1.800 1.800 0 0 1 0 2.600L8.500 19zM14.500 6l3.500 3.500'})),edit),{'aria-label':'Rename trip',title:'Rename trip'});
+  title.append(open);
+  function edit(){
+    const name=attr(el('input'),{maxlength:80,'aria-label':'Trip name',autocomplete:'off',enterkeyhint:'done'}),go=attr(button('name-save','Save',()=>{}),{type:'submit'}),said=attr(el('span','name-said'),{role:'alert'});
+    name.value=source.title;
+    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),said,remover());
+    form.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const value=name.value.trim().replace(/\s+/g,' ');
+      if(go.disabled)return;
+      if(value===source.title||!/\p{L}/u.test(value))return value===source.title?close():name.focus();
+      go.disabled=true;said.textContent='';
+      try{
+        await accessRequest('ri/rename',{key,name:value,before:source.named||''},signal);
+        if(signal.aborted)return;
+        menuTrips=null;navigate(new URL(location.pathname,location.origin),false);
+      }catch(error){
+        if(signal.aborted)return;
+        if([401,403].includes(error.status))return invalidate();
+        go.disabled=false;said.textContent=error.status===409?'It changed elsewhere. Reload the trip.':'Couldn’t save. Try again.';
+      }
+    });
+    title.hidden=true;title.after(form);name.focus();name.select();
+    // Two steps, and nothing is lost: Settings can bring the trip back.
+    function remover(){
+      const box=el('div','name-remove'),first=button('text-link','Delete trip',()=>{box.replaceChildren(el('span','','Delete '+source.title+'? It leaves the site and the calendar. Settings can bring it back.'),yes,no);no.focus()});
+      const no=button('text-link','Keep it',()=>{box.replaceChildren(first);first.focus()}),yes=button('name-gone','Delete',async()=>{
+        yes.disabled=true;said.textContent='';
+        try{
+          await accessRequest('ri/remove',{key,gone:true},signal);
+          if(signal.aborted)return;
+          menuTrips=null;navigate(new URL('/travel/',location.origin),true);
+        }catch(error){
+          if(signal.aborted)return;
+          if([401,403].includes(error.status))return invalidate();
+          yes.disabled=false;said.textContent='Couldn’t delete it. Try again.';
+        }
+      });
+      box.append(first);return box;
+    }
+  }
+}
 // What kind of trip this is. It sets the columns of each day. A booking can suggest it, a manager decides.
 function typeTool(record,source,signal) {
   if(!record?.choices?.length)return null;
@@ -2783,6 +2839,7 @@ async function loadBookings(scope,signal,source) {
     if(source.days.at(-1)?.date>=new Intl.DateTimeFormat('sv-SE').format(new Date()))addTool(deskTool(review.length+(waiting||0),waiting||0));
     const kind=typeTool(type,source,signal);
     if(kind)document.querySelector('#main .count-when')?.after(kind);
+    renameTool(type?.key,source,signal);
     displayDestination(destination,source,signal);
     signal.addEventListener('abort',()=>matchedBookings.clear(),{once:true});
     for(const booking of bookings){
@@ -2889,7 +2946,7 @@ function peek(cls,trigger,panel) {
 function accessBar() {
   const manage=account.manager&&!privateTripPage(location)?attr(button('access-people',icon('share'),()=>sharing(requested)),{'aria-label':requested==='*'?'Share all trips':'Share trip',title:requested==='*'?'Share all trips':'Share trip'}):null;
   if(manage && requested!=='*')manage.append(attr(el('span','access-count'),{hidden:'','aria-hidden':'true'}));
-  const bar=el('div','access-bar',manage,peek('access-me',button('access-account',account.email,()=>{}),button('access-out','Sign out',logout)));
+  const bar=el('div','access-bar',manage,peek('access-me',attr(button('access-account',account.email[0].toUpperCase(),()=>{}),{'aria-label':'Signed in as '+account.email}),el('span','access-who',el('span','',account.email),crossButton('access-out','Sign out',logout))));
   const hero=document.querySelector('header.hero');
   if(hero) {
     hero.append(bar);
@@ -3715,8 +3772,20 @@ function settingsWindow(opener){
   const clock=at=>new Date(at*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const jobRow=(j,state)=>el('div','settings-row settings-job',el('div','',el('strong','',j.name),el('p','settings-when',j.when),el('p','',j.what+' Uses '+j.uses.replace(/^A script/,'a script')),
     j.at?el('p','','Last ran '+clock(j.at)+(j.said?'. '+j.said:'')+'.'):null),state?el('span','settings-state '+(state==='Working'?'good':'wait'),state):null);
+  // Trips taken off the site, newest first in the list the server sends. Each can come back as it was.
+  const deleted=el('section','settings-deleted'),gone=()=>accessRequest('ri/trips',{},signal).then(({removed=[]})=>{
+    deleted.replaceChildren(...(removed.length?[el('h3','','Deleted trips'),...removed.map(t=>{
+      const back=button('settings-go','Bring back',async()=>{
+        back.disabled=true;
+        try{await accessRequest('ri/remove',{key:t.key,gone:false},signal);menuTrips=null;if(panel.open)gone()}
+        catch(error){if(signal.aborted)return;if(error.status===401)return invalidate();back.disabled=false;back.textContent='Try again'}
+      });
+      return el('div','settings-row',el('div','',el('strong','',t.name),el('p','',new Date(t.start+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}))),back);
+    })]:[]));
+  }).catch(()=>{});
   const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server,jobs=[],onOpen=[],flights=0})=>{
     if(!panel.open)return;
+    gone();
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
     body.replaceChildren(
       el('section','',el('h3','','Booking emails'),
@@ -3729,6 +3798,7 @@ function settingsWindow(opener){
         keyed(row('Google Maps and photo search',searches.used+' of '+searches.limit,searches.used<searches.limit-40,'Searches used this month. Ideas and lookups stop before the limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
         keyed(row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?flights+' of 600 automatic checks used this month.':'Needs a FlightAware key.'),'flights',keys.flights,'https://www.flightaware.com/aeroapi/portal/',mail.owner)),
       ...(calendar&&mail.owner?[el('section','',el('h3','','Google Calendar'),calendarRow(calendar))]:[]),
+      deleted,
       el('p','settings-foot',server?'Server '+server:''));
   }).catch(error=>{
     if(signal.aborted||!panel.open)return;
@@ -5002,6 +5072,8 @@ function dateStrip(data) {
     row.append(node);
   }
   nav.after(strip);
+  const sky=()=>dateWeather(data,row,buttons,signal);
+  sky();document.addEventListener('visibilitychange',()=>{if(!document.hidden)sky()},{signal});
   let shown='',held='',timer;
   const seen=()=>{
     const line=strip.getBoundingClientRect().bottom+24;
