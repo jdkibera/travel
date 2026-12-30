@@ -219,7 +219,7 @@ async function request(path,payload={}) {
   const err=await reply.json().catch(()=>({}));
   if(reply.status===401){lock('Sign in to Travel to open your inbox.');node('signIn').hidden=false;}
   if(reply.status===403&&path==='ri/list')lock('Only Travel managers can open BookBot.');
-  throw Error(err.error||({401:'Sign in to Travel again.',403:'Check the Google account and permissions.',413:'Use a file smaller than 20 MB.',422:'Allow Gmail access and try again.',429:'Another import is running. Try again shortly.'})[reply.status]||'Could not complete this step. Please try again.');
+  throw Object.assign(Error(err.error||({401:'Sign in to Travel again.',403:'Check the Google account and permissions.',413:'Use a file smaller than 20 MB.',422:'Allow Gmail access and try again.',429:'Another import is running. Try again shortly.'})[reply.status]||'Could not complete this step. Please try again.'),{status:reply.status});
 }
 async function api(path,body,file=false){
   let payload=body||{};
@@ -596,15 +596,52 @@ function reminderDetail(i) {
      <p class="small">Keep leaves your trip as it is. Change lets you edit that day first.</p>
      <div class="actions">${btn('wontfix','Keep')}${btn('change','Change','primary')}</div></div>`}`;
 }
+// A confirmed booking, corrected in place. Google Maps fills in where it is.
+let editing='',spotted=null,chosenSpot='';
+const canEdit=i=>!i.letter&&!i.archived&&!i.resolution&&['auto','confirmed'].includes(i.state)&&Boolean(ev(i));
+const editFields=b=>({name:b.name||'',date:b.date||'',start:b.start||'',endDate:b.endDate||'',end:b.end||'',reference:b.reference||'',phone:b.phone||'',email:b.email||'',manualAddress:addressText(b.manualAddress)||b.place?.address||''});
+function editForm(b){
+  const f=b.type==='Flight',v=editFields(b),box=(k,type,name,full)=>input(k,v[k],type,name).replace('<label>',full?'<label class="full">':'<label>');
+  return `<form id="edit" autocomplete="off">
+   ${f?'':`<div class="edit-find">${box('name','text','Name')}${btn('look','Look up')}</div><div id="spots" aria-live="polite"></div>`}
+   <div class="grid">${box('date','date','Date')}${box('start','time','Start')}${box('endDate','date','End date')}${box('end','time','End')}
+   ${f?'':box('manualAddress','text','Address',true)}${box('reference','text','Reference')}${box('phone','tel','Phone')}${box('email','email','Email',true)}</div>
+   <p class="error" role="alert"></p><div class="actions"><button class="primary" type="submit">Save</button>${btn('edit-cancel','Cancel','link')}</div></form>`;
+}
+function drawSpots(){
+  node('spots').innerHTML=spotted.length?`<fieldset class="spots"><legend>Is it one of these?</legend>${spotted.map(p=>`<label class="spot"><input type="radio" name="spot" value="${esc(p.place)}">${p.pic?`<img src="${esc(p.pic)}" alt="">`:'<span class="glyph">'+icon('Activity')+'</span>'}<span><b>${esc(p.name)}</b><small>${esc([p.rating?'★ '+p.rating.toFixed(1)+(p.reviews?' ('+p.reviews.toLocaleString('en-US')+')':''):'',p.kind].filter(Boolean).join(' · '))}</small><small>${esc(p.address)}</small></span></label>`).join('')}<label class="spot plain"><input type="radio" name="spot" value="" checked><span>None of these</span></label></fieldset>`:'<p class="small">No match on Google Maps. Try the name with its town.</p>';
+}
+async function lookSpot(){
+  const form=node('edit'),q=form.elements.name.value.trim(),at=node('spots');
+  if(!q){form.elements.name.focus();return}
+  at.innerHTML='<p class="small">Looking…</p>';chosenSpot='';
+  try{const {places}=await api('look/'+encodeURIComponent(cur().target),{look:{q}});if(at!==node('spots'))return;spotted=places;form.dataset.q=q;drawSpots()}
+  catch(err){if(at===node('spots'))at.innerHTML='<p class="small">'+(err.status===429?'No lookups left this month.':'Couldn’t look it up. Try again.')+'</p>'}
+}
+function pickSpot(id){
+  const form=node('edit'),{manualAddress:address,name}=form.elements,p=spotted.find(x=>x.place===id),was=editFields(ev(cur()).data);
+  chosenSpot=p?id:'';address.value=p?p.address:was.manualAddress;address.readOnly=Boolean(p);name.value=p?p.name:was.name;
+}
+async function saveEdit(){
+  const form=node('edit'),i=cur(),was=editFields(ev(i).data),fields={},error=form.querySelector('.error'),go=form.querySelector('[type=submit]');
+  if(go.disabled)return;
+  for(const [k,v] of Object.entries(was))if(form.elements[k]&&form.elements[k].value.trim()!==v&&!(k==='manualAddress'&&chosenSpot))fields[k]=form.elements[k].value.trim();
+  if(!Object.keys(fields).length&&!chosenSpot){editing='';detail();return}
+  go.disabled=true;error.textContent='';
+  try{
+    await api('edit/'+encodeURIComponent(i.target),{fields,...(chosenSpot?{look:{q:form.dataset.q,place:chosenSpot}}:{})});
+    editing='';tell('changed');await reload();toast('Saved. The trip shows it too.');
+  }catch(err){error.textContent=err.message;go.disabled=false}
+}
 function controls(i,canUndo){
   if(i.resolution)return btn('restore','Reopen');
   if(i.archived)return btn('restore','Restore');
   const undo=canUndo?btn('undo','Undo','undo'):i.state==='undone'?btn('redo','Redo','primary'):'';
-  return '<div class="actions">'+(pending(i)?btn('wontfix','Keep','link'):btn('archive','Archive','link'))+undo+'</div>';
+  return '<div class="actions">'+(pending(i)?btn('wontfix','Keep','link'):(canEdit(i)&&editing!==i.id?btn('edit','Edit','link'):'')+btn('archive','Archive','link'))+undo+'</div>';
 }
 function detail(){
   const i=cur(),el=node('detail');
-  if(displayed!==selected){el.scrollTop=0;displayed=selected;}
+  if(displayed!==selected){el.scrollTop=0;displayed=selected;if(editing!==selected)editing='';}
   if(!i){
     el.innerHTML=`<div class="empty">${icon('inbox')}<h2>${tab==='Review'?'All caught up':'Your booking inbox'}</h2>
      <p>${tab==='Review'?'There are no decisions waiting.':'Drop in a confirmation email, a PDF or a note. Clear bookings become private events. You can review the rest here.'}</p>
@@ -618,8 +655,7 @@ function detail(){
   el.innerHTML=`<div class="line"><div class="tags">${status(i)}<small>${esc(({auto:'High confidence',review:'Needs review',unknown:'Unclassified',confirmed:'Confirmed by you'})[i.state]||'')}</small></div>${controls(i,canUndo)}</div>
    <h2>${esc(b.name)}</h2><p>${[esc(b.provider),tripLabel(b),b.minutes?esc([Math.floor(b.minutes/60)?Math.floor(b.minutes/60)+'h':'',b.minutes%60?b.minutes%60+'m':''].filter(Boolean).join(' ')):''].filter(Boolean).join(' · ')}</p>
    ${i.resolution?resultNote(i):i.archived?'<p class="note">Archived · Hidden from the inbox. Restore to manage this item.</p>':i.state==='undone'?'<p class="note">'+(i.previous?'The earlier booking is back in place.':'This item is back in Review.')+' Redo to reapply this decision, or edit the details below.</p>':e?.managed?'<p class="small">This booking sets the times shown on the trip.</p>':e?.guideMatch===true?'<p class="small">Times match the guide · Private copy</p>':e?.guideMatch===false?'<p class="note">Times differ from the guide. Check the latest notice.</p>':b.overlap?'<p class="note">A similar event is already in the guide. This copy stays in BookBot.</p>':''}
-   ${pending(i)?review(i):active&&b.type==='Flight'?flight(e):facts({date:b.date,start:b.start,endDate:b.endDate,end:b.end,reference:b.reference,total:b.total,phone:b.phone,...b.details,address:address||b.details?.address,note:b.note})+pairs(dues(b))+(address?'':place(active?e.data.place:b.place,active?e.venue:null))}
-   ${active&&e.event&&b.trip&&!data.trips[b.trip]?.standalone&&!b.overlap&&e.guideMatch==null?'<div class="group">'+btn('copyRow','Copy itinerary row','link')+'<small> · Check for a matching event before pasting into the Itinerary tab.</small></div>':''}
+   ${pending(i)?review(i):editing===i.id&&canEdit(i)?editForm(e.data):active&&b.type==='Flight'?flight(e):facts({date:b.date,start:b.start,endDate:b.endDate,end:b.end,reference:b.reference,total:b.total,phone:b.phone,...b.details,address:address||b.details?.address,note:b.note})+pairs(dues(b))+(address?'':place(active?e.data.place:b.place,active?e.venue:null))}
    ${i.notices?historyPanel(i):i.files.length?`<div class="group"><h3>Documents</h3>${i.files.map(f=>btn('download/'+f.id, f.name+' · '+f.mode,'file')).join('')}</div>`:''}
    <details ${i.state==='unknown'?'open':''}><summary>Source &amp; decision</summary><p class="small">${esc(({manual:'Imported',calendar:'Calendar import',forward:'Family forward',discovery:'Review only'})[i.channel])} · ${esc(b.source)} · ${time(i.received)}</p>
    <p>${esc(i.subject)}</p><p class="small">${esc(i.reasons.join(' · '))}</p>
@@ -669,10 +705,10 @@ window.addEventListener('popstate',revisit);
 window.addEventListener('hashchange',()=>{if(location.hash)revisit();});
 async function reload(id){
   const initial=!data;
-  data=await api('list');
+  data=await api('list',framed&&desk[1]!=='loose'&&desk[2]?{trip:desk[2]}:{});
   // A booking's times can be corrected after it was read. The list shows what the booking says now.
   const booked=new Map(data.events.map(e=>[e.id,e.data]));
-  for(const i of data.items){const b=['auto','confirmed'].includes(i.state)&&booked.get(i.target);if(b)i.data={...i.data,start:b.start,end:b.end,minutes:b.minutes}}
+  for(const i of data.items){const b=['auto','confirmed'].includes(i.state)&&booked.get(i.target);if(b)i.data={...i.data,...b}}
   data.items=[...(data.letters||[]).map(letterRow),...data.items];
   if(id)selected=id;
   if(initial)followBooking();
@@ -714,6 +750,9 @@ async function onAction(command){
   if(op==='letter-fix'){fixing=selected;detail();node('detail').scrollTop=0;node('letterFix').elements.trip.focus();}
   if(op==='letter-cancel'){fixing='';detail();}
   if(op==='letter-drop')node('letterFix').querySelector(`[data-from="${k}"]`).hidden=true;
+  if(op==='edit'){editing=selected;spotted=null;chosenSpot='';detail();(node('edit').elements.name||node('edit').elements.date).focus({preventScroll:true});}
+  if(op==='edit-cancel'){editing='';detail();}
+  if(op==='look')await lookSpot();
   if(op==='resetPlace')await savePlace(true);
   if(op==='cancelPlace'){detail();$('#detail .refine summary')?.focus();}
   if(op==='tab'){tab=k;draw();node(stacked.matches?'inbox':'rows').scrollTop=0;revealSelection();bookingAddress(null);whole=false;share(true);}
@@ -748,19 +787,6 @@ async function onAction(command){
   if(op==='close')node('import').close();
   if(op==='sync')await checkMail();
   if(op==='refresh'){await api('refresh/'+cur().target,{});await reload();toast('Updated flight report.');}
-  if(op==='copyRow'){
-    const row=ev(cur()).event;
-    const keys='name status date start type kind endDate end zone endZone country region town address lat lon description notes url image source sourceId id sourceUrl'.split(' ');
-    const cells=keys.map(k=>{
-      const value=row[k];
-      if(value==null)return '';
-      if(typeof value==='number')return String(value);
-      const clean=String(value).replace(/[\r\n\t]/g,' ').trim();
-      return /^[=+@-]/.test(clean)?"'"+clean:clean;
-    });
-    await navigator.clipboard.writeText(cells.join('\t'));
-    toast('Copied one row. Paste it into column A of the matching itinerary.');
-  }
   if(op==='download'){
     const f=cur().files.find(f=>f.id===k),file=await api('file/'+k,null,true);
     const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
@@ -793,8 +819,15 @@ document.addEventListener('click',async e=>{
   b.disabled=true;
   try{await onAction(b.dataset.do);}catch(err){toast(err.message);}finally{b.disabled=false;}
 });
+node('detail').addEventListener('change',e=>{
+  if(!e.target.closest('#edit'))return;
+  if(e.target.name==='spot')pickSpot(e.target.value);
+  // A one-day booking that moves takes its end date along.
+  if(e.target.name==='date'){const b=ev(cur()).data,end=node('edit').elements.endDate;if(end.value&&b.endDate===b.date)end.value=e.target.value}
+});
 node('detail').addEventListener('submit',e=>{
   if(e.target.id==='refine'){e.preventDefault();savePlace();}
+  if(e.target.id==='edit'){e.preventDefault();saveEdit();}
 });
 node('input').onsubmit=async e=>{
   e.preventDefault();const f=new FormData(e.target),submit=$('#input .primary');submit.disabled=true;
@@ -807,7 +840,7 @@ node('input').onsubmit=async e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.transfer')){$('.transfer').classList.remove('open');document.activeElement.blur();}});
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&data){
-    if(!node('import').open&&!node('review')&&!node('letterFix')&&!node('resolution')&&!$('.refine[open]'))reload().catch(err=>toast(err.message));
+    if(!node('import').open&&!node('review')&&!node('letterFix')&&!node('edit')&&!node('resolution')&&!$('.refine[open]'))reload().catch(err=>toast(err.message));
     else request('session',{check:true}).then(r=>r.json()).then(s=>{if(!s.manager||s.email!==account.email)location.reload();}).catch(()=>lock('Sign in again to continue.'));
   }
 });
