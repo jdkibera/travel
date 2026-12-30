@@ -1464,19 +1464,21 @@ function dayTown(data,day) {
   const pin=[...(day.nights||[]).filter(e=>e.endDate>day.date),...(day.nights||[]),...(day.agenda||[]).filter(e=>e.type==='Activity')].find(hasPoint);
   return pin?{name:day.locations[0]||pin.town||'',lat:Math.round(pin.lat*10)/10,lon:Math.round(pin.lon*10)/10}:null;
 }
-// Sun or cloud beside each coming day. Today shows the temperature, and the days ahead on a hover or a tap.
+// Sun or cloud above each coming day. Today shows the temperature, and the days ahead on a hover or a tap.
 async function dateWeather(data,row,buttons,signal) {
   const today=new Intl.DateTimeFormat('sv-SE').format(new Date());
   const coming=data.days.filter(d=>d.date>=today&&Date.parse(d.date)-Date.parse(today)<16*86400000).map(d=>[d,dayTown(data,d)]).filter(([,town])=>town);
+  row.classList.toggle('has-sky',coming.length>0);
   if(!coming.length)return;
   const said=(await Promise.all(coming.map(([d,town])=>townForecast(town.lat,town.lon).then(f=>({day:d,town,...f.days.get(d.date),now:f.now}),()=>null)))).filter(f=>f?.sky);
-  if(signal.aborted||!said.length)return;
+  if(signal.aborted)return;
+  if(!said.length){row.classList.toggle('has-sky',Boolean(row.querySelector('.day-sky,.sky-now')));return}
   row.querySelectorAll('.day-sky,.sky-now').forEach(n=>n.remove());
   const words=f=>skyWords[f.sky]+', '+f.lo+'–'+f.hi+'°F, '+f.wet+'% chance of rain';
   for(const f of said) {
     const node=buttons.get(f.day.date);
     if(f.day.date===today&&f.now){node.after(nowChip(f));continue}
-    node.querySelector('span').after(el('span','day-sky',skyIcon(f.sky)));
+    node.querySelector('span').append(el('span','day-sky',skyIcon(f.sky)));
     node.title=words(f);
     node.setAttribute('aria-label',formatDay(f.day.date)+', '+f.day.title+'. '+words(f));
   }
@@ -1494,10 +1496,10 @@ async function dateWeather(data,row,buttons,signal) {
       if(!open)return;
       const at=chip.getBoundingClientRect();
       panel.style.left='0';
-      panel.style.top=at.bottom+2+'px';panel.style.left=Math.max(8,Math.min(at.left,document.documentElement.clientWidth-panel.offsetWidth-8))+'px';
+      panel.style.top=row.getBoundingClientRect().bottom+2+'px';panel.style.left=Math.max(8,Math.min(at.left,document.documentElement.clientWidth-panel.offsetWidth-8))+'px';
     }
     wrap.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){clearTimeout(leave);if(!wrap.classList.contains('open'))set(true)}});
-    wrap.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')leave=setTimeout(()=>set(false),140)});
+    wrap.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')leave=setTimeout(()=>set(false),320)});
     document.addEventListener('keydown',e=>{if(e.key==='Escape')set(false)},{signal});
     document.addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))set(false)},{signal});
     window.addEventListener('scroll',()=>set(false),{passive:true,signal});
@@ -5062,14 +5064,14 @@ function dateStrip(data) {
   for(const d of data.days) {
     const at=new Date(d.date+'T12:00:00'),name=at.toLocaleDateString('en-US',{month:'long'});
     if(name!==month)row.append(el('span','date-month',month=name));
-    const node=attr(button('date-day',[el('span','',String(at.getDate())),el('span','date-name',' · '+d.title)],()=>{
+    const node=attr(button('date-day',el('span','',String(at.getDate())),()=>{
       if(entry(d.date)?.hidden)document.querySelector('.tab-strip [data-filter]')?.click();
       hold(d.date);
-    }),{'aria-label':formatDay(d.date)+', '+d.title,'data-date':d.date});
+    }),{title:d.title,'aria-label':formatDay(d.date)+', '+d.title,'data-date':d.date});
     node.classList.toggle('today',d.date===today);
     node.classList.toggle('gone-by',d.date<today&&data.days.at(-1).date>=today);
     buttons.set(d.date,node);
-    row.append(node);
+    row.append(d.date===today?el('span','date-cell',node):node);
   }
   nav.after(strip);
   const sky=()=>dateWeather(data,row,buttons,signal);

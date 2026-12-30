@@ -1714,9 +1714,7 @@ main>.date-strip{position:sticky;top:var(--nav);z-index:3;background:#fff;border
 .date-month:first-child{padding-left:0}
 .date-day{flex:none;min-width:44px;min-height:42px;padding:0 12px;border-radius:5px;color:#28594d;font:600 15px/1.4 system-ui,sans-serif;white-space:nowrap}
 .date-day:hover{background:var(--wash)}
-.date-name{display:none}
-.date-day[aria-current]{background:#f6ece1;color:var(--clay)}
-.date-day[aria-current] .date-name{display:inline-block;max-width:30ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;white-space:pre}
+.date-day[aria-current]{color:var(--clay)}
 .date-day.today>span:first-child{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}
 main:has(>.date-strip) .entry{scroll-margin-top:calc(var(--nav) + var(--strip) - 1px)}
 .disclose time{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -1738,7 +1736,6 @@ main:has(>.date-strip) .entry{scroll-margin-top:calc(var(--nav) + var(--strip) -
 @media screen and (max-width:767px){
 .day-mark{grid-area:date;grid-template-columns:auto auto 1fr;align-items:baseline;gap:8px;min-height:44px}
 .day-number{font-size:34px;margin:0;order:-1}
-.date-day[aria-current] .date-name{max-width:18ch}
 }
 
 /* A picture of the place beside its own line */
@@ -2171,11 +2168,22 @@ dialog.cover-panel{width:min(980px,calc(100% - 32px));max-height:calc(100dvh - 3
 @media screen and (max-width:679px){.type-peek.type-peek.type-peek{margin-right:0}.order-open{margin-right:auto}}
 @media print{.order-open{display:none!important}}
 /* Weather in the date row. */
-.day-sky{display:inline-flex;margin-left:5px;vertical-align:-3px}
 .sky{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .sky-sun{stroke:#b9791f}.sky-moon,.sky-cloud,.sky-fog,.sky-part{stroke:#6d7f89}.sky-rain,.sky-storm,.sky-snow{stroke:#2f6f9b}
-.sky-now{flex:none;display:inline-flex;align-self:center}
-.sky-chip{display:inline-flex;align-items:center;gap:4px;min-height:42px;margin-left:-8px;padding:0 10px 0 2px;border:0;background:none;color:#22374b;font:500 14px/1 system-ui,sans-serif;cursor:pointer}
+/* In the date row the weather sits above its number, small and light blue */
+@media screen{
+main:has(.date-row.has-sky){--strip:57px}
+.date-day>span:first-child{position:relative;display:inline-block;min-width:20px;text-align:center}
+.has-sky>.date-month{padding-top:20px}
+.has-sky .date-day{min-height:48px;padding-top:20px}
+.day-sky{position:absolute;bottom:100%;left:50%;display:flex;transform:translateX(-50%)}
+.date-cell{flex:none;display:grid}
+.date-cell>*{grid-area:1/1}
+.sky-now{align-self:start;justify-self:start}
+}
+.sky-chip{display:flex;align-items:center;justify-content:center;gap:2px;width:44px;height:22px;min-height:0;padding:0;border:0;background:none;font:500 12px/1 system-ui,sans-serif;cursor:pointer}
+.date-row :is(.day-sky,.sky-chip){color:#3f86b8}
+.date-row :is(.day-sky,.sky-chip) .sky{width:14px;height:14px;stroke:currentColor}
 .sky-panel{position:fixed;z-index:9;width:max-content;white-space:nowrap;box-sizing:border-box;max-width:calc(100vw - 16px);max-height:70vh;overflow:auto;padding:12px 16px;border-radius:8px;background:#fff;color:#22374b;box-shadow:0 5px 22px #0d1b2a4d;font:400 13px/1.4 system-ui,sans-serif}
 .sky-panel[hidden]{display:none}
 .sky-panel strong{font-weight:600}
@@ -2196,7 +2204,6 @@ dialog.cover-panel{width:min(980px,calc(100% - 32px));max-height:calc(100dvh - 3
 .pack-foot{margin-top:10px}
 @media screen and (max-width:640px){.pack-conditions,.pack-conditions:has(.pack-place){grid-template-columns:repeat(2,max-content);gap:0 14px}.pack-place>strong{margin-top:4px}.pack-place>.pack-period{margin-top:4px}}
 @media print{.day-sky,.sky-now{display:none!important}}
-.date-day[aria-current]+.sky-now>.sky-chip{margin-left:6px}
 @media (min-width:680px){.panel>.columns>.listcol>h3,.panel>.notes:has(>.day-lines)>h3{grid-row:1;padding-top:0;align-self:first baseline}.panel>.columns>.listcol>.day-lines,.panel>.notes>.day-lines{grid-row:1;align-self:first baseline}}
 .name-remove{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font:400 13px/1.4 system-ui,sans-serif;text-align:left}
 .name-remove button{min-height:36px;padding:0;border:0;background:none;color:#a4391f;font:500 13px/1.4 system-ui,sans-serif;cursor:pointer}
