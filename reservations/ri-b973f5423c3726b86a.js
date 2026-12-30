@@ -47,7 +47,7 @@ const dues=b=>[...(b.payments||[]).map(p=>[p.paid?'Paid':'Pay',[p.amount,p.date?
 const pairs=list=>list.length?'<dl class="dues">'+list.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')+'</dl>':'';
 function letterBooking(b,extra=''){
   const change={update:'Changes a booking',cancel:'Cancels a booking'}[b.change];
-  const when=!b.date&&b.change==='new'?'No day yet':b.type==='Lodging'?span(b.date,b.endDate):[span(b.date,b.endDate),[b.start,b.end].filter(Boolean).join(' – ')].filter(Boolean).join(' · ');
+  const when=!b.date&&b.change==='new'?'No day yet':b.type==='Lodging'?span(b.date,b.endDate):[span(b.date,b.endDate),[b.start,b.end].filter(Boolean).join(' – ')||(b.part==='None'?'':b.part)].filter(Boolean).join(' · ');
   const title=b.type==='Flight'?[b.flightNumber,b.origin&&b.origin+' → '+b.destination].filter(Boolean).join(' · ')||b.name:b.name;
   return `<div class="card letter-booking"><span class="glyph">${icon(b.type)}</span><div><h3>${esc(title)}</h3>
     <p>${esc([change,when,b.type==='Lodging'&&b.start?'Check in '+b.start:'',b.type==='Lodging'&&b.end?'Check out '+b.end:''].filter(Boolean).join(' · '))}</p>
@@ -300,7 +300,7 @@ window.addEventListener('pagehide',()=>lock('Sign in to Travel.'));
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 function status(i){
   if(i.letter){const [label,style]={letter:['Review','wait'],'letter-waiting':['Waiting to be read',''],'letter-stuck':['Not read','wait'],'letter-approved':['Booked','good'],'letter-planned':[i.letter.asked==='research'&&i.letter.card?.trip?'Planned':'Pending','wait'],'letter-closed':['Dismissed','']}[i.state];return `<span class="pill ${style}">${label}</span>`;}
-  if(i.resolution)return '<span class="pill">'+(i.resolution.outcome==='wontfix'?'WONTFIX':'Resolved')+'</span>';
+  if(i.resolution)return '<span class="pill">'+(i.resolution.outcome==='wontfix'?'Kept':'Resolved')+'</span>';
   if(i.state==='reminder')return '<span class="pill wait">Review</span>';
   if(i.state==='auto'&&i.data.familyEntry)return '<span class="pill good">Booked · Family email</span>';
   if(i.state==='auto'&&i.channel==='calendar')return '<span class="pill good">Booked · Imported</span>';
@@ -577,7 +577,7 @@ function tripLabel(b){
 function resultNote(i) {
   if(!i.resolution)return '';
   const {outcome,note,at}=i.resolution;
-  return `<div class="review-result"><strong>${outcome==='wontfix'?'WONTFIX':'Resolved'}</strong> · ${esc(time(at))}
+  return `<div class="review-result"><strong>${outcome==='wontfix'?'Kept':'Resolved'}</strong> · ${esc(time(at))}
     ${note?'<p>'+esc(note)+'</p>':''}<small>No reservation was changed by this decision.</small></div>`;
 }
 function reminderDetail(i) {
@@ -589,15 +589,15 @@ function reminderDetail(i) {
    <h2>${esc(b.name)}</h2><p>${tripLabel(b)} · ${esc(day(b.date))}</p>
    <p class="note">${esc(b.instruction)}</p><div class="actions">${links.join('')}</div>
    ${i.archived?resultNote(i):`<div class="group">
-     <label>Resolution<textarea id="resolution" rows="3" maxlength="500" placeholder="What did you find out?"></textarea></label>
-     <p class="small">Save the outcome or close this without action. The booking stays as it is.</p>
-     <div class="actions">${btn('resolve','Save resolution','primary')}${btn('wontfix','Resolve WONTFIX','link')}</div></div>`}`;
+     <label>Note<textarea id="resolution" rows="2" maxlength="300" placeholder="Optional"></textarea></label>
+     <p class="small">Keep leaves your trip as it is. Change lets you edit that day first.</p>
+     <div class="actions">${btn('wontfix','Keep')}${btn('change','Change','primary')}</div></div>`}`;
 }
 function controls(i,canUndo){
   if(i.resolution)return btn('restore','Reopen');
   if(i.archived)return btn('restore','Restore');
   const undo=canUndo?btn('undo','Undo','undo'):i.state==='undone'?btn('redo','Redo','primary'):'';
-  return '<div class="actions">'+(pending(i)?btn('wontfix','Resolve WONTFIX','link'):btn('archive','Archive','link'))+undo+'</div>';
+  return '<div class="actions">'+(pending(i)?btn('wontfix','Keep','link'):btn('archive','Archive','link'))+undo+'</div>';
 }
 function detail(){
   const i=cur(),el=node('detail');
@@ -679,11 +679,11 @@ async function decide(command,fields={}){
   const before=cur();
   await api('item/'+selected,{command,fields});tell('changed');
   bookingAddress(null,true);
-  tab=['undo','resolve','wontfix'].includes(command)?'Review':command==='restore'&&['reminder','undone','review','unknown','dismissed'].includes(before.state)?'Review':
+  tab=['undo','wontfix'].includes(command)?'Review':command==='restore'&&['reminder','undone','review','unknown','dismissed'].includes(before.state)?'Review':
       command==='archive'?tab:'All';
   await reload();
   if(selected===before.id)bookingAddress(cur(),true);
-  toast(({resolve:'Resolved. You can reopen it in Archive.',wontfix:'Closed as WONTFIX. You can reopen it in Archive.',undo:before.previous?'Change undone. Redo is in Review.':'Moved to Review. You can redo this decision.',redo:'Decision restored.',confirm:'Saved in BookBot.',archive:'Moved to Archive. You can restore it there.',restore:'Restored from Archive.'})[command]);
+  toast(({wontfix:'Kept as it is. You can reopen it in Archive.',undo:before.previous?'Change undone. Redo is in Review.':'Moved to Review. You can redo this decision.',redo:'Decision restored.',confirm:'Saved in BookBot.',archive:'Moved to Archive. You can restore it there.',restore:'Restored from Archive.'})[command]);
 }
 async function find(web){
   const q=node('q').value.trim(),hits=node('hits');
@@ -712,10 +712,14 @@ async function onAction(command){
   if(op==='cancelPlace'){detail();$('#detail .refine summary')?.focus();}
   if(op==='tab'){tab=k;draw();node(stacked.matches?'inbox':'rows').scrollTop=0;revealSelection();bookingAddress(null);whole=false;share(true);}
   if(['undo','redo','archive','restore'].includes(op))await decide(op);
-  if(op==='resolve'||op==='wontfix'){
-    const note=node('resolution')?.value.trim()||'';
-    if(op==='resolve'&&!note){node('resolution').focus();throw Error('Enter a resolution or choose WONTFIX.');}
-    const actions=[...node('detail').querySelectorAll('[data-do="resolve"],[data-do="wontfix"]')];
+  // The trip owns its plans, so the change is made there.
+  if(op==='change'){
+    const i=cur();
+    if(framed)tell('change',{id:i.id});
+    else location.assign($('#detail .go-trip')?.href||'/travel/');
+  }
+  if(op==='wontfix'){
+    const note=node('resolution')?.value.trim()||'',actions=[...node('detail').querySelectorAll('[data-do="change"],[data-do="wontfix"]')];
     actions.forEach(b=>b.disabled=true);
     try{await decide(op,{note});}finally{actions.forEach(b=>b.disabled=false);}
   }
