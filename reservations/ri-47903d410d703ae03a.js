@@ -566,16 +566,13 @@ function historyPanel(i){
 function tripLabel(b){
   const trip=data.trips[b.trip];
   if(!trip)return '';
-  const named=Number.isInteger(trip.number)&&/^[a-z][a-z0-9-]*-[0-9]{4}$/.test(trip.slug||'');
-  if(trip.history&&!named)return '<a class="go-trip" href="/travel/past/">'+esc(trip.name)+'</a>';
-  if(trip.standalone&&!named)return '<a class="go-trip" href="/travel/">'+esc(trip.name)+'</a>';
   let anchor='';
   if(b.date>=trip.start&&b.date<=trip.end&&/^\d{4}-\d\d-\d\d$/.test(b.date)){
     const [year,month,day]=b.date.split('-').map(Number);
     const repeated=[year-1,year+1].some(y=>y+b.date.slice(4)>=trip.start&&y+b.date.slice(4)<=trip.end);
     anchor=repeated?b.date:'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')[month-1]+day;
   }
-  return `<a class="go-trip" href="/travel/${encodeURIComponent(named?trip.slug:b.trip)}/${anchor}">${esc(trip.name)}</a>`;
+  return `<a class="go-trip" href="/travel/${encodeURIComponent(trip.slug||b.trip)}/${anchor}">${esc(trip.name)}</a>`;
 }
 function resultNote(i) {
   if(!i.resolution)return '';
@@ -588,7 +585,7 @@ function reminderDetail(i) {
   const targets=data.events.filter(e=>e.data.trip===b.trip&&b.rows.some(id=>(e.rowIds||[e.rowId]).includes(id)));
   const links=targets.map(e=>`<a href="${esc(e.path)}">${esc(e.data.name)} →</a>`);
   if(b.sheet&&(!targets.length||b.rows.some(id=>!targets.some(e=>(e.rowIds||[e.rowId]).includes(id)))))links.push(link(b.sheet,'Travel Sheet'));
-  return `<div class="line">${status(i)}${i.retired?'<small>Earlier reminder</small>':i.archived?btn('restore','Reopen'):''}</div>
+  return `<div class="line">${status(i)}${i.archived?btn('restore','Reopen'):''}</div>
    <h2>${esc(b.name)}</h2><p>${tripLabel(b)} · ${esc(day(b.date))}</p>
    <p class="note">${esc(b.instruction)}</p><div class="actions">${links.join('')}</div>
    ${i.archived?resultNote(i):`<div class="group">
