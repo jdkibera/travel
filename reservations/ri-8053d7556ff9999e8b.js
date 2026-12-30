@@ -45,17 +45,47 @@ const span=(a,b)=>!a?'Dates needed':!b||a===b?day(a):a.slice(0,7)===b.slice(0,7)
 const dues=b=>[...(b.payments||[]).map(p=>[p.paid?'Paid':'Pay',[p.amount,p.date?(p.paid?'on ':'by ')+day(p.date):p.paid?'':'no date given'].filter(Boolean).join(' ')]),
   ...(b.deadlines||[]).map(d=>[d.what||'Deadline',[day(d.date),d.time].filter(Boolean).join(', ')])];
 const pairs=list=>list.length?'<dl class="dues">'+list.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')+'</dl>':'';
-function letterBooking(b){
+function letterBooking(b,extra=''){
   const change={update:'Changes a booking',cancel:'Cancels a booking'}[b.change];
-  const when=b.type==='Lodging'?span(b.date,b.endDate):[span(b.date,b.endDate),[b.start,b.end].filter(Boolean).join(' – ')].filter(Boolean).join(' · ');
+  const when=!b.date&&b.change==='new'?'No day yet':b.type==='Lodging'?span(b.date,b.endDate):[span(b.date,b.endDate),[b.start,b.end].filter(Boolean).join(' – ')||(b.part==='None'?'':b.part)].filter(Boolean).join(' · ');
   const title=b.type==='Flight'?[b.flightNumber,b.origin&&b.origin+' → '+b.destination].filter(Boolean).join(' · ')||b.name:b.name;
   return `<div class="card letter-booking"><span class="glyph">${icon(b.type)}</span><div><h3>${esc(title)}</h3>
     <p>${esc([change,when,b.type==='Lodging'&&b.start?'Check in '+b.start:'',b.type==='Lodging'&&b.end?'Check out '+b.end:''].filter(Boolean).join(' · '))}</p>
     ${b.room?`<p>${esc(b.room)}</p>`:''}
     <dl class="dues">${[['Code',b.reference],['Total',b.total]].filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${pairs(dues(b))}
-    ${b.problems?.length?`<p class="warning">${esc(b.problems.join(' · '))}</p>`:''}
+    ${b.problems?.length?`<p class="warning">${esc(b.problems.join(' · '))}</p>`:''}${extra}
     <details><summary>More</summary><p>${[b.address,b.phone,b.includes&&'Includes: '+b.includes,b.note,b.travelers].filter(Boolean).map(esc).join('<br>')||'Nothing else in the email.'}</p></details></div></div>`;
 }
+// Each event of an email is looked up on Google Maps, so a person can say "yes, that one" or add it as it is.
+const spots={};
+const isPlan=i=>{const t=i.letter?.card;return Boolean(t&&i.letter.state==='review'&&data.trips[t.trip]&&t.status==='research'&&canPlan(t))};
+const wordsOf=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>3);
+function spotChoice(i,n){
+  const s=spots[i.id];
+  if(!s)return '<div class="spots" aria-live="polite"><p class="small">Looking on Google Maps…</p></div>';
+  const rows=s.places[n]||[],picked=s.pick[n]||'';
+  if(!rows.length)return '<p class="small">No match on Google Maps. It will be added as it is.</p>';
+  const one=p=>`<label class="spot"><input type="radio" name="spot-${n}" value="${esc(p.place)}" ${picked===p.place?'checked':''}>${p.pic?`<img src="${esc(p.pic)}" alt="">`:'<span class="glyph">'+icon('Activity')+'</span>'}<span><b>${esc(p.name)}</b><small>${esc([p.rating?'★ '+p.rating+(p.reviews?' ('+p.reviews.toLocaleString('en-US')+')':''):'',p.kind].filter(Boolean).join(' · '))}</small><small>${esc(p.address)}</small></span></label>`;
+  const more=rows.slice(1);
+  return `<fieldset class="spots"><legend>Is it this one?</legend>${one(rows[0])}${more.length?`<details ${more.some(p=>p.place===picked)?'open':''}><summary>${more.length} other ${more.length===1?'match':'matches'}</summary>${more.map(one).join('')}</details>`:''}
+    <label class="spot plain"><input type="radio" name="spot-${n}" value="" ${picked?'':'checked'}><span>No, add it as it is</span></label></fieldset>`;
+}
+async function findSpots(i){
+  if(!isPlan(i)||spots[i.id]?.places||findSpots.busy===i.id)return;
+  findSpots.busy=i.id;
+  let places={};
+  try{places=(await api('letter/'+i.letter.letter,{index:i.letter.index,command:'look'})).places}catch{}
+  findSpots.busy='';
+  // The first match is ticked only when the names agree.
+  const pick={};
+  i.letter.card.bookings.forEach((b,n)=>{const top=places[n]?.[0],own=wordsOf(b.name);if(top&&wordsOf(top.name).some(w=>own.includes(w)))pick[n]=top.place});
+  spots[i.id]={places,pick};
+  if(selected===i.id&&fixing!==i.id)detail();
+}
+addEventListener('change',e=>{
+  const n=e.target.name?.match?.(/^spot-(\d+)$/)?.[1];
+  if(n!==undefined&&spots[selected])spots[selected].pick[n]=e.target.value;
+});
 function letterDetail(i){
   const c=i.letter,t=c.card;
   const source=`<details><summary>The email</summary><p class="small">${esc(c.subject)} · ${esc(c.sender)} · ${time(c.received)}</p>
@@ -66,15 +96,15 @@ function letterDetail(i){
     const label=data.trips[c.made]?tripLabel({trip:c.made,date:t.start}):'';
     return `<div class="line">${status(i)}${btn('letter-reopen',c.state==='closed'?'Reopen':'Undo','undo')}</div><h2>${esc(known?.name||t.name)}</h2><p>${esc(head)}</p>
       ${c.state==='planned'?`<div class="actions letter-actions">${btn('letter-book','Booked','primary')}</div><p class="error" role="alert"></p>`:''}
-      ${c.state==='closed'?'<p class="note">Closed. Nothing was booked.</p>':label?'<p>'+label.replace('</a>',' →</a>')+'</p>':''}${c.state==='closed'?'':t.bookings.map(letterBooking).join('')}${source}`;
+      ${c.state==='closed'?'<p class="note">Closed. Nothing was booked.</p>':label?'<p>'+label.replace('</a>',' →</a>')+'</p>':''}${c.state==='closed'?'':t.bookings.map(b=>letterBooking(b)).join('')}${source}`;
   }
   const what=t.status==='cancelled'?'Cancels plans':known?(c.becomes?'Research trip, becomes booked':'Already on your list'):t.status==='research'?'New research trip':'New booked trip';
   if(fixing===i.id)return letterFix(i);
   return `<div class="line"><div class="tags">${status(i)}<small>${esc(what)}</small></div></div>
     <h2>${esc(known?.name||t.name)}</h2><p>${esc(head)}</p>
     ${c.doubts.length||t.sure<90?`<div class="note warning">${[t.sure<90?'I’m not sure about this trip. Check it before you approve.':'',...c.doubts].filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`:''}
-    <div class="actions letter-actions">${known&&t.status==='research'&&canPlan(t)?btn('letter-plan','Planned','primary')+btn('letter-approve','Booked'):t.status==='cancelled'?btn('letter-approve','Cancel these','primary'):btn('letter-approve',t.bookings.length&&t.bookings.every(b=>b.change==='update')?'Update booking':'Booked','primary')+(canPlan(t)?btn('letter-plan','Pending'):'')}${btn('letter-fix','Fix')}${btn('letter-close','Dismiss','link')}</div><p class="error" role="alert"></p>
-    ${t.bookings.map(letterBooking).join('')||'<p>No bookings in this email.</p>'}
+    <div class="actions letter-actions">${known&&t.status==='research'&&canPlan(t)?btn('letter-plan','Planned','primary').replace('<button',spots[i.id]?'<button':'<button disabled')+btn('letter-approve','Booked'):t.status==='cancelled'?btn('letter-approve','Cancel these','primary'):btn('letter-approve',t.bookings.length&&t.bookings.every(b=>b.change==='update')?'Update booking':'Booked','primary')+(canPlan(t)?btn('letter-plan','Pending'):'')}${btn('letter-fix','Fix')}${btn('letter-close','Dismiss','link')}</div><p class="error" role="alert"></p>
+    ${t.bookings.map((b,n)=>letterBooking(b,isPlan(i)?spotChoice(i,n):'')).join('')||'<p>No bookings in this email.</p>'}
     ${t.open.length?`<div class="group"><h3>Good to know</h3><ul>${t.open.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${source}`;
 }
 // A plan can hold a stay, a meal or an activity. A new trip can plan anything.
@@ -124,17 +154,23 @@ function bindLetterFix(i){
 }
 async function actLetter(command,fields){
   const i=cur(),c=i?.letter,box=node('detail');
+  // What was picked on the map goes along, unless Fix gave the event another name or trip.
+  const t=c?.card,rows=fields?.bookings,places={};
+  if(command==='approve'&&fields?.status==='research'&&(fields.trip===undefined||fields.trip===t.trip))for(const [n,p] of Object.entries(spots[i.id]?.pick||{})){
+    const row=rows?.find(r=>r.from===Number(n));
+    if(p&&(!rows||row&&row.name===t.bookings[n].name))places[n]=p;
+  }
   if(!c||box.hasAttribute('aria-busy'))return;
   const buttons=[...box.querySelectorAll('.actions button,.undo')],error=box.querySelector('.error');
   box.setAttribute('aria-busy','true');buttons.forEach(b=>b.disabled=true);if(error)error.textContent='';
   try{
-    await api('letter/'+c.letter,{index:c.index,command,...(fields?{fields}:{})});
+    await api('letter/'+c.letter,{index:c.index,command,...(fields?{fields}:{}),...(Object.keys(places).length?{places}:{})});
     fixing='';
     if(command==='reopen'){settled.delete(i.id);if(['Archive','Pending'].includes(tab))tab='All';}else{settled.add(i.id);tab='All';}
     tell('changed');
     if(!framed&&focusTrip&&command==='reopen')setFocus('',true);
     await reload(i.id);box.scrollTop=0;
-    toast({approve:fields?.status==='research'?'Pending, not booked yet. Undo is on this card.':'Booked. Undo is on this card.',book:'Booked. Undo is on this card.',close:'Closed. You can reopen it here.',reopen:'Back to review. Nothing from this card is booked.'}[command]);
+    toast({approve:fields?.status==='research'?(c.asked==='research'&&data.trips[fields.trip??t.trip]?'Added to your plan. Undo is on this card.':'Pending, not booked yet. Undo is on this card.'):'Booked. Undo is on this card.',book:'Booked. Undo is on this card.',close:'Closed. You can reopen it here.',reopen:'Back to review. Nothing from this card is booked.'}[command]);
   }catch(err){if(error)error.textContent=err.message;else toast(err.message);}
   finally{box.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);}
 }
@@ -571,7 +607,7 @@ function detail(){
      <p>${tab==='Review'?'There are no decisions waiting.':'Drop in a confirmation email, a PDF or a note. Clear bookings become private events. You can review the rest here.'}</p>
      ${btn('add','Import booking','primary')}</div>`;return;
   }
-  if(i.letter){el.innerHTML=letterDetail(i);bindLetterFix(i);return;}
+  if(i.letter){el.innerHTML=letterDetail(i);bindLetterFix(i);if(fixing!==i.id)findSpots(i);return;}
   if(i.state==='reminder'){el.innerHTML=reminderDetail(i);return;}
   const b=i.data,e=pending(i)||i.archived?null:ev(i),canUndo=['auto','confirmed','observed','cancelled','reference'].includes(i.state);
   const active=e&&['auto','confirmed'].includes(i.state);
