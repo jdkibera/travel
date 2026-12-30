@@ -2383,7 +2383,9 @@ function resolveDialog(r,{reopen=false,change=false,after}={}) {
   const cancel=button('book-close','Cancel',()=>panel.close());
   const buttons=el('div','resolve-actions'), day=el('div','change-day'), hint=el('p','');
   const where=link([icon('bookbot'),reopen?'View in Archive →':'Review this booking →'],r.path,'review-dest');
-  const plans=task?source.agenda.filter(e=>(e.date===r.date||e.type==='Transportation'&&e.endDate===r.date)&&(e.status==='Booked'||e.status==='Planned')&&e.start).sort((a,b)=>a.start.localeCompare(b.start)):[];
+  const plans=task?source.agenda.filter(e=>(e.date===r.date||e.type==='Transportation'&&e.endDate===r.date)&&(e.status==='Booked'||e.status==='Planned')&&e.start).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)):[];
+  // The line the reminder is about: its flight number, or a telling word of its name, is in the reminder.
+  const plainly=s=>s.toLowerCase(),telling=e=>e.name.split(/[^\p{L}\p{N}]+/u).filter(w=>/\d/.test(w)?/[a-z]/i.test(w):w.length>4),about=e=>telling(e).some(w=>plainly(text).split(/[^\p{L}\p{N}]+/u).includes(plainly(w)));
   let saving=false, times=[];
   panel.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
   const said=e=>e.start+(e.end?'–'+e.end:'');
@@ -2444,27 +2446,29 @@ function resolveDialog(r,{reopen=false,change=false,after}={}) {
   function open(){
     title.textContent='Change';
     const clock=(value,label)=>{const n=attr(el('input'),{type:'time','aria-label':label});n.value=value||'';return n};
+    let turn=Promise.resolve();
     day.replaceChildren(...plans.map(e=>{
       const record=e.status==='Booked'?matchedBookings.get(e.id):null,whole=record&&(record.rows||[record.row]).length===1;
       // A booking shown as two lines, such as parking, keeps its times here. Its own window has both ends.
-      if(e.status==='Booked'&&!whole)return el('div','change-row',el('span','',e.name,el('small','','Booked. Change it in Booking.')),el('span','change-kept',said(e)));
-      const t={e,record,start:clock(e.start,e.name+' start'),end:clock(e.end,e.name+' end')},about=el('small','',record?'Booked'+(e.endDate>e.date?'. Lands '+bookDate(e.endDate):''):'');
+      if(e.status==='Booked'&&!whole)return el('div','change-row'+(about(e)?' about':''),el('span','',e.name,el('small','','Booked. Change it in Booking.')),el('span','change-kept',said(e)));
+      const t={e,record,start:clock(e.start,e.name+' start'),end:clock(e.end,e.name+' end')},facts=el('small','',record?'Booked'+(e.endDate>e.date?'. Lands '+bookDate(e.endDate):''):'');
       times.push(t);
       if(record?.data.type==='Flight'&&e.date>=new Intl.DateTimeFormat('sv-SE').format(new Date())){
         const tell=()=>{
           const live=record.live;
-          if(!live?.published)return about.append('');
-          about.replaceChildren(flightNews(record.data,live)?el('span','','FlightAware: '+live.start+'–'+live.end+' ',button('change-use','Use',()=>{t.start.value=live.start;t.end.value=live.end})):'FlightAware agrees: '+live.start+'–'+live.end);
+          if(!live?.published)return;
+          facts.classList.toggle('news',flightNews(record.data,live));facts.replaceChildren(flightNews(record.data,live)?el('span','','FlightAware: '+live.start+'–'+live.end+' ',button('change-use','Use',()=>{t.start.value=live.start;t.end.value=live.end})):'FlightAware agrees: '+live.start+'–'+live.end);
         };
         if(record.live?.published&&!record.live.stale)tell();
-        else askFlight(record,signal).then(tell).catch(()=>{});
+        // One at a time: each answer is saved with the bookings, and two at once would refuse each other.
+        else turn=turn.then(()=>panel.open&&askFlight(record,signal).then(tell)).catch(()=>{});
       }
-      return el('div','change-row',el('span','',e.name,about.childNodes.length||record?about:null),el('span','change-times',t.start,'–',t.end));
+      return el('div','change-row'+(about(e)?' about':''),el('span','',e.name,record?facts:null),el('span','change-times',t.start,'–',t.end));
     }));
     note.placeholder=times.length?'Optional':'What changed?';
     hint.textContent=times.length?'Saving updates your trip and closes this reminder.':'No plan with a time to change that day. Your note is saved and the reminder closes.';
     buttons.replaceChildren(button('resolve-skip','Keep',()=>save('wontfix')),button('book-link','Save change',()=>save('resolve')));
-    (times[0]?.start||note).focus({preventScroll:true});
+    ((times.find(t=>about(t.e))||times[0])?.start||note).focus({preventScroll:true});
   }
   if(reopen)buttons.append(button('book-link','Reopen',()=>save('restore')));
   else{
@@ -4401,12 +4405,17 @@ function planGuess(e){
   return ['do',{see:'Sights',ski:'Activities','après':'Entertainment'}[kind]||'Excursions'];
 }
 // What Google Maps says about a place, in one line. Hours belong to the planned day.
+const weekDays=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+function hoursOn(p,day){
+  const said=day?p?.hours?.[weekDays[new Date(day+'T12:00').getDay()]]||'':'';
+  // Holiday hours are only right for the week they were read in.
+  return !p?.at||!/\(/.test(said)||Math.abs(new Date(day)-new Date(p.at))<6*864e5?said:'';
+}
+const closedOn=(p,day)=>/^closed\b/i.test(hoursOn(p,day));
 function placeFacts(p,day){
   if(!p)return '';
-  const week=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'],said=day?p.hours?.[week[new Date(day+'T12:00').getDay()]]||'':'';
-  // Holiday hours are only right for the week they were read in.
-  const near=!p.at||!/\(/.test(said)||Math.abs(new Date(day)-new Date(p.at))<6*864e5;
-  return [p.rating?'★ '+p.rating.toFixed(1)+(p.reviews?' ('+p.reviews.toLocaleString('en-US')+')':''):'',p.kind,near?said.replace(/\([^)]*might affect[^)]*\)/,'(holiday hours may differ)'):''].filter(Boolean).join(' · ');
+  const said=hoursOn(p,day);
+  return [p.rating?'★ '+p.rating.toFixed(1)+(p.reviews?' ('+p.reviews.toLocaleString('en-US')+')':''):'',p.kind,closedOn(p,day)?'':said.replace(/\([^)]*might affect[^)]*\)/,'(holiday hours may differ)')].filter(Boolean).join(' · ');
 }
 function placeLinks(p){
   const map='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+', '+p.address)+'&query_place_id='+encodeURIComponent(p.place);
@@ -4744,7 +4753,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     // While a trip is on, only today and later. Something on an earlier day keeps that day in the list.
     const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),ahead=days().filter(iso=>iso>=today||iso===x.day);
     openMenu(at,parts,el('div','plan-dates',(ahead.length?ahead:days()).map(iso=>button(weekend(iso)?'weekend':'',
-      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free')],()=>{closeMenu();put(x,iso,part)}))),
+      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',closedOn(x.place,iso)?'Closed':iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free')],()=>{closeMenu();put(x,iso,part)}))),
       x.day?button('','Take off this day',()=>{closeMenu();wait(x)}):null,x.star?button('','Remove from plan',()=>{closeMenu();drop(x)}):null);
   }
   // A few matches from Google Maps. Nothing is kept until one is picked.
@@ -4870,6 +4879,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
       el('div','plan-text',el('div','plan-title',name,x.fresh?el('span','plan-tag new','New'):x.tag?el('span','plan-tag',x.tag):null,x.mine?el('span','plan-tag yours','Yours'):null,
           x.mine&&!x.place&&!look&&saved.top?.open?attr(button('text-link plan-look','Look up',e=>fillIn(x,e.currentTarget)),{'aria-label':'Look up '+x.name}):null),
         x.place?field('div','plan-facts',placeFacts(x.place,x.day)):null,
+        closedOn(x.place,x.day)?el('div','plan-closed','Google lists it as closed on '+formatDay(x.day)):null,
         field('div','plan-about',[fixed(x)?x.time:'',x.about||(shown?'':x.address)].filter(Boolean).join(' · ')),x.source?el('div','plan-from','From ',link(x.source,x.url)):null,tips,more),
       el('div','plan-end',act,s==='idea'&&!fixed(x)?named(button('plan-off','×',()=>nuke(x)),'Remove '+x.name+' from ideas'):null)),{'data-event':x.id});
     return drag(node,x);
@@ -4878,7 +4888,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     const booking=matchedBookings.get(x.bookedId||x.id);
     if(fixed(x))return attr(el('div','plan-chip '+state(x),face(x),attr(button('plan-label',[x.time?el('b','',x.time):null,x.name].filter(Boolean),()=>visit(x.day)),x.day?{}:{disabled:''}),
       x.booked?booking?named(button('plan-booked','BOOKED',()=>bookingDialog(booking)),'Booking details for '+x.name):el('span','plan-booked','BOOKED'):null),{'data-event':x.id});
-    const label=el('span','plan-label',x.day&&x.time?el('b','',x.time):null,x.name);
+    const label=el('span','plan-label',x.day&&x.time?el('b','',x.time):null,x.name,closedOn(x.place,x.day)?el('span','plan-closed','Closed that day'):null);
     const off=x.booked?booking?named(button('plan-booked','BOOKED',()=>bookingDialog(booking)),'Booking details for '+x.name):el('span','plan-booked','BOOKED'):
       named(button('plan-off','×',()=>x.day?wait(x):drop(x)),x.day?'Take '+x.name+' off this day':'Remove '+x.name);
     return attr(drag(el('div','plan-chip '+state(x),face(x),x.booked?label:named(button('plan-label',[...label.childNodes],e=>pickDay(x,e.currentTarget)),'Move '+x.name),
