@@ -1332,6 +1332,8 @@ dialog.book-dialog{width:min(96%,590px);color:#26394d;padding:0 clamp(16px,4vw,3
 .flight-check{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:10px 0}
 .flight-check p{margin:0}
 .flight-check p:empty{display:none}
+.change-row.about>:first-child,.change-row .news{color:#1f63b5}
+.change-row.about .change-times input{border-color:#1f63b5}
 .change-kept{flex:none;color:var(--muted)}
 @media(max-width:600px){.change-row:has(.change-times){flex-wrap:wrap}}
 .resolution-note{display:block;color:var(--sea);margin:12px 0;font:600 14px/1.45 system-ui,sans-serif}
@@ -1507,6 +1509,7 @@ dialog.settings-window{width:min(680px,calc(100% - 32px))}
 .settings-body h3{font:600 22px/1.1 var(--display);color:var(--ink);margin:18px 0 2px}
 .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;padding:11px 0;border-bottom:1px solid var(--edge)}
 .settings-row strong{font-weight:600;color:var(--ink)}.settings-row p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.settings-row .settings-when{color:var(--ink)}
 .settings-state{font-weight:600;font-size:12.5px;padding:3px 9px;border-radius:5px;white-space:nowrap}
 .settings-state.good{background:#e3f3eb;color:#126047}.settings-state.wait{background:#fbefdc;color:#7d4615}
 .settings-go{grid-column:1/-1;justify-self:start;min-height:40px;padding:6px 14px;border:1px solid var(--edge);border-radius:7px;background:#fff;color:var(--sea);font:600 13.5px/1.4 var(--ui);cursor:pointer}

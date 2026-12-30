@@ -2383,7 +2383,9 @@ function resolveDialog(r,{reopen=false,change=false,after}={}) {
   const cancel=button('book-close','Cancel',()=>panel.close());
   const buttons=el('div','resolve-actions'), day=el('div','change-day'), hint=el('p','');
   const where=link([icon('bookbot'),reopen?'View in Archive →':'Review this booking →'],r.path,'review-dest');
-  const plans=task?source.agenda.filter(e=>(e.date===r.date||e.type==='Transportation'&&e.endDate===r.date)&&(e.status==='Booked'||e.status==='Planned')&&e.start).sort((a,b)=>a.start.localeCompare(b.start)):[];
+  const plans=task?source.agenda.filter(e=>(e.date===r.date||e.type==='Transportation'&&e.endDate===r.date)&&(e.status==='Booked'||e.status==='Planned')&&e.start).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)):[];
+  // The line the reminder is about: its flight number, or a telling word of its name, is in the reminder.
+  const plainly=s=>s.toLowerCase(),telling=e=>e.name.split(/[^\p{L}\p{N}]+/u).filter(w=>/\d/.test(w)?/[a-z]/i.test(w):w.length>4),about=e=>telling(e).some(w=>plainly(text).split(/[^\p{L}\p{N}]+/u).includes(plainly(w)));
   let saving=false, times=[];
   panel.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
   const said=e=>e.start+(e.end?'–'+e.end:'');
@@ -2444,27 +2446,29 @@ function resolveDialog(r,{reopen=false,change=false,after}={}) {
   function open(){
     title.textContent='Change';
     const clock=(value,label)=>{const n=attr(el('input'),{type:'time','aria-label':label});n.value=value||'';return n};
+    let turn=Promise.resolve();
     day.replaceChildren(...plans.map(e=>{
       const record=e.status==='Booked'?matchedBookings.get(e.id):null,whole=record&&(record.rows||[record.row]).length===1;
       // A booking shown as two lines, such as parking, keeps its times here. Its own window has both ends.
-      if(e.status==='Booked'&&!whole)return el('div','change-row',el('span','',e.name,el('small','','Booked. Change it in Booking.')),el('span','change-kept',said(e)));
-      const t={e,record,start:clock(e.start,e.name+' start'),end:clock(e.end,e.name+' end')},about=el('small','',record?'Booked'+(e.endDate>e.date?'. Lands '+bookDate(e.endDate):''):'');
+      if(e.status==='Booked'&&!whole)return el('div','change-row'+(about(e)?' about':''),el('span','',e.name,el('small','','Booked. Change it in Booking.')),el('span','change-kept',said(e)));
+      const t={e,record,start:clock(e.start,e.name+' start'),end:clock(e.end,e.name+' end')},facts=el('small','',record?'Booked'+(e.endDate>e.date?'. Lands '+bookDate(e.endDate):''):'');
       times.push(t);
       if(record?.data.type==='Flight'&&e.date>=new Intl.DateTimeFormat('sv-SE').format(new Date())){
         const tell=()=>{
           const live=record.live;
-          if(!live?.published)return about.append('');
-          about.replaceChildren(flightNews(record.data,live)?el('span','','FlightAware: '+live.start+'–'+live.end+' ',button('change-use','Use',()=>{t.start.value=live.start;t.end.value=live.end})):'FlightAware agrees: '+live.start+'–'+live.end);
+          if(!live?.published)return;
+          facts.classList.toggle('news',flightNews(record.data,live));facts.replaceChildren(flightNews(record.data,live)?el('span','','FlightAware: '+live.start+'–'+live.end+' ',button('change-use','Use',()=>{t.start.value=live.start;t.end.value=live.end})):'FlightAware agrees: '+live.start+'–'+live.end);
         };
         if(record.live?.published&&!record.live.stale)tell();
-        else askFlight(record,signal).then(tell).catch(()=>{});
+        // One at a time: each answer is saved with the bookings, and two at once would refuse each other.
+        else turn=turn.then(()=>panel.open&&askFlight(record,signal).then(tell)).catch(()=>{});
       }
-      return el('div','change-row',el('span','',e.name,about.childNodes.length||record?about:null),el('span','change-times',t.start,'–',t.end));
+      return el('div','change-row'+(about(e)?' about':''),el('span','',e.name,record?facts:null),el('span','change-times',t.start,'–',t.end));
     }));
     note.placeholder=times.length?'Optional':'What changed?';
     hint.textContent=times.length?'Saving updates your trip and closes this reminder.':'No plan with a time to change that day. Your note is saved and the reminder closes.';
     buttons.replaceChildren(button('resolve-skip','Keep',()=>save('wontfix')),button('book-link','Save change',()=>save('resolve')));
-    (times[0]?.start||note).focus({preventScroll:true});
+    ((times.find(t=>about(t.e))||times[0])?.start||note).focus({preventScroll:true});
   }
   if(reopen)buttons.append(button('book-link','Reopen',()=>save('restore')));
   else{
@@ -3707,18 +3711,22 @@ function settingsWindow(opener){
     const line=row('Trips in Google Calendar',!c.on?'Off':c.error?'Late':'On',c.on&&!c.error,!c.on?'Every coming trip as an all-day event, with its bookings and plans at their times.':when?c.events+' events. Last updated '+when+'. Changes on the site follow within minutes.':'The first events arrive within minutes. Google emails you a link to add the calendar.',flip);
     line.append(said);return line;
   };
-  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server})=>{
+  const clock=at=>new Date(at*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const jobRow=(j,state)=>el('div','settings-row settings-job',el('div','',el('strong','',j.name),el('p','settings-when',j.when),el('p','',j.what+' Uses '+j.uses.replace(/^A script/,'a script')),
+    j.at?el('p','','Last ran '+clock(j.at)+(j.said?'. '+j.said:'')+'.'):null),state?el('span','settings-state '+(state==='Working'?'good':'wait'),state):null);
+  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server,jobs=[],onOpen=[],flights=0})=>{
     if(!panel.open)return;
-    const age=mail.checked?Date.now()/1000-mail.checked:Infinity,when=mail.checked?new Date(mail.checked*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
     body.replaceChildren(
       el('section','',el('h3','','Booking emails'),
-        row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one.',sort),
-        row('Checking travel@kibera.com',!mail.connected?'Off':age<1800?'Working':'Late',mail.connected&&age<1800,when?'Last checked '+when+'. It checks every five minutes.':'Not checked yet.')),
+        row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one.',sort)),
+      // The server sends the list it runs from, so this page never describes a job that isn't there.
+      ...(jobs.length?[el('section','',el('h3','','Runs by itself'),jobs.map(j=>jobRow(j,j.key==='mail'&&!mail.connected?'Off':j.key==='calendar'&&!calendar?.on?'Off':j.key==='flights'&&!keys.flights?'Off':j.key==='read'&&!keys.claude?'Off':!j.at?'Not yet':Date.now()/1000-j.at>1800?'Late':j.ok?'Working':'Trying again')))]:[]),
+      ...(onOpen.length?[el('section','',el('h3','','Runs when you open something'),onOpen.map(j=>jobRow(j,'')))]:[]),
       el('section','',el('h3','','Connections'),
         keyed(row('Claude reads any email',keys.claude?'On':'Not connected',keys.claude,keys.claude?'New emails are read within minutes.':'Needs an Anthropic key. Until then only short typed notes are read.'),'claude',keys.claude,'https://platform.claude.com/settings/keys',mail.owner),
         keyed(row('Google Maps and photo search',searches.used+' of '+searches.limit,searches.used<searches.limit-40,'Searches used this month. Ideas and lookups stop before the limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
-        keyed(row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?'Gates and delays are up to date.':'Needs a FlightAware key.'),'flights',keys.flights,'https://www.flightaware.com/aeroapi/portal/',mail.owner)),
+        keyed(row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?flights+' of 600 automatic checks used this month.':'Needs a FlightAware key.'),'flights',keys.flights,'https://www.flightaware.com/aeroapi/portal/',mail.owner)),
       ...(calendar&&mail.owner?[el('section','',el('h3','','Google Calendar'),calendarRow(calendar))]:[]),
       el('p','settings-foot',server?'Server '+server:''));
   }).catch(error=>{
