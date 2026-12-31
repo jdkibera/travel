@@ -566,7 +566,9 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
 
 // The published inventory and a live read share one projection. Only the
 // verified workbook and numeric tab ID from the sealed guide can supply rows.
-function eventBadge(status) {
+function eventBadge(e) {
+  // Pending is a plan somebody still has to book.
+  const status=e.status==='Planned'&&e.book?'Pending':e.status;
   return attr(el('span','event-status',status),{'data-status':status});
 }
 // How a plan ends on a later day.
@@ -580,7 +582,7 @@ function eventBrief(e,iso) {
   const range=iso===e.date && e.start && e.end && e.endDate===iso && e.end!==e.start;
   const name=e.name.endsWith('…') && e.description && e.description.length<=160?e.description:e.name;
   const paper=eventLabel({...e,name,start:range?e.start+'–'+e.end:e.start},iso);
-  return withBooking(attr(el('span','event-brief',eventBadge(e.status),' ',el('span','brief-label',label),
+  return withBooking(attr(el('span','event-brief',eventBadge(e),' ',el('span','brief-label',label),
     paper!==label?el('span','print-label',paper):null),
     {'data-event':e.id}));
 }
@@ -589,8 +591,8 @@ function eventDetail(e,iso,tag='li') {
   const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end,e.endZone!==e.zone?e.endZone:''].filter(Boolean).join(' · '):'';
   const notes=[saidOnce(e.name,e.description||''),e.notes].filter(Boolean);
   return withBooking(attr(el(tag,'event-detail',
-    el('div','event-when',eventBadge(e.status),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?endWord(e)+time:time].filter(Boolean).join(' – '))),
-    el('strong','',e.name),notes.map(line=>el('p','',line)),bookingSources(e.links?.map(l=>l.text==='Google Maps'?{...l,text:'Map'}:l))),
+    el('div','event-when',eventBadge(e),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?endWord(e)+time:time].filter(Boolean).join(' – '))),
+    el('strong','',e.name),e.shut&&iso===e.date?el('p','shut-note','Google lists it as closed on '+formatDay(iso)):null,notes.map(line=>el('p','',line)),bookingSources(e.links?.map(l=>l.text==='Google Maps'?{...l,text:'Map'}:l))),
     {'data-event':e.id,'data-on':iso}));
 }
 
@@ -1323,7 +1325,7 @@ function guidePage(source) {
   const toolbar=attr(el('div','toolbar',actions([
     ['map',show(button('',[icon('plan'),'Plan'],e=>overlay.open('map',e.currentTarget)),data.places.length||planKept())],
     ['stays',show(button('','Stays & Meals',e=>overlay.open('stays',e.currentTarget)),data.places.some(e=>e.type==='Lodging'||e.type==='Activity'&&/^(eat|meal)$/i.test(e.kind)))],
-    ...(data.packing?[['packing',packing]]:[])
+    ...(data.packing?[['packing',packing]]:account.manager&&planOn()?[['packing',button('',[icon('packing'),'Packing'],e=>startPacking(e.currentTarget,()=>navigate(new URL(packing.href),false)))]]:[])
   ])),{role:'group','aria-label':'Guide sections'});
   const nav=attr(el('nav','filters',toolbar,strip,el('div','trip-actions',show(data.dates?peek('count-when',button('count-open',count,()=>{}),el('span','',data.dates)):count,days.length),days.length?orderTool(rows):null,tripTools)),
     {'aria-label':'Guide sections, itinerary filters and trip tools'});
@@ -1469,9 +1471,24 @@ function guidePage(source) {
 // The access service decides who can view each trip. A URL carries no grant.
 const apiOrigin=document.querySelector('meta[name="travel-api"]')?.content||location.origin;
 const homeTitle=document.title;
-// Every address opens this page. An old address of the Booking page carries on there.
+// Every address opens this page. An old address of the Booking page leads to the trip, with its bookings open.
 const oldDesk=location.pathname.match(/^\/travel\/reservations\/((?:booking|review)\/[1-9]\d*|[a-z0-9-]+)\/?$/);
-if(oldDesk)location.replace('/travel/reservations/#'+(oldDesk[1].includes('/')?'at=':'trip=')+oldDesk[1]);
+if(oldDesk)location.replace(oldDesk[1].includes('/')?'/travel/#booking='+encodeURIComponent(oldDesk[1]):'/travel/'+oldDesk[1]+'/#booking');
+const askedFor=location.hash.match(/^#(settings|booking)(?:=(.+))?$/);
+if(askedFor)history.replaceState(history.state,'',location.pathname+location.search);
+// Settings, the bookings of a trip, or one booking, as an old link asks for.
+async function openAsked(){
+  if(!askedFor||!account.manager)return;
+  const [,what,raw]=askedFor,id=raw?decodeURIComponent(raw):'',path=/^(booking|review)\/[1-9]\d*$/.test(id)?'/travel/reservations/'+id+'/':'';
+  if(what==='settings')return settingsWindow(null);
+  if(requested!=='*'){
+    await bookingsIn.catch(()=>{});
+    return openDesk({trip:tripHere(),name:activeReview?.data?.title||'',path,record:[...matchedBookings.values()].find(r=>path&&r.path===path)||null},null);
+  }
+  const home=(await allTrips()).find(r=>r.t.entries?.some(e=>e.id===id||path&&e.path===path)),entry=home?.t.entries.find(e=>e.id===id||path&&e.path===path);
+  if(home)location.assign(home.href+'#booking='+encodeURIComponent((entry.path||'').replace(/^\/travel\/reservations\/|\/$/g,'')));
+  else if(path.includes('/review/'))openDesk({mode:'loose',name:'Emails without a trip',path},null);
+}
 // Any address is a trip. The server knows which exist.
 function scopeOf(url) {
   const slug=url.pathname.split('/')[2];
@@ -2028,11 +2045,31 @@ function bookSummary(bookings){
     null),{'aria-label':'Trip bookings'});
   document.querySelector('#main .filters')?.after(box);
 }
+// A coming trip without a list gets one from another trip, with nothing ticked.
+function startPacking(opener,done){
+  const {signal}=guideLife,scope=activeReview.source.scope,from=attr(el('select'),{disabled:''}),said=attr(el('p','edit-said'),{role:'status'}),go=attr(button('plan-save','Start',()=>{}),{type:'submit',disabled:''});
+  const form=el('form','edit-form',el('label','','Copy from',from),el('p','pack-from','Everyone going gets their part, with nothing ticked. Change anything after.'),el('div','edit-go',said,go));
+  const panel=attr(el('dialog','plan-edit',el('header','',attr(el('h2','','Start a packing list'),{id:'pack-from-heading'}),crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'pack-from-heading'});
+  const failed=error=>{if(signal.aborted)return;if([401,403].includes(error.status))return invalidate();go.disabled=!from.options.length;said.textContent=error.said||(error.status===409?'This trip has a list now. Reload the page.':'That didn’t work. Try again.')};
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(go.disabled)return;
+    go.disabled=true;said.textContent='Making the list…';
+    try{await accessRequest('ri/packing',{scope,from:from.value},signal);if(signal.aborted)return;panel.close();history.pushState(null,'',new URL('packing',location.origin+'/travel/'+requested+'/').href);done()}catch(error){failed(error)}
+  });
+  signal.addEventListener('abort',()=>panel.remove(),{once:true});
+  panel.addEventListener('close',()=>{panel.remove();if(opener.isConnected)opener.focus({preventScroll:true})});
+  document.body.append(panel);panel.showModal();
+  accessRequest('ri/packing',{scope,start:true},signal).then(({lists})=>{
+    from.append(...lists.map(l=>new Option(l.name,l.key)));
+    if(lists.length)from.disabled=go.disabled=false;else said.textContent='No other trip has a list to copy.';
+  }).catch(failed);
+}
 // One packing list per trip, kept on the server. Every tick and every change is saved for the whole family.
 // A guest has the list too, with ticks of their own that stay in the browser.
 let packingFresh=null;
 function packingList(data,dismiss) {
-  const pack=data.packing,scope=requested,mine=!!account.manager,{signal}=guideLife;
+  const pack=data.packing,scope=data.scope,mine=!!account.manager,{signal}=guideLife;
   const progress=attr(el('span','pack-total'),{'aria-live':'polite'}),note=attr(el('p','pack-note'),{role:'status'});
   const filter=attr(el('select','pack-filter'),{'aria-label':'Show packing list for'}),grid=el('div','pack-grid');
   const waiting=new Map(),rest=mine?'':'Your ticks stay in this browser.';
@@ -2171,22 +2208,28 @@ function renameTool(key,source,signal) {
   function edit(){
     const name=attr(el('input'),{maxlength:80,'aria-label':'Trip name',autocomplete:'off',enterkeyhint:'done'}),go=attr(button('name-save','Save',()=>{}),{type:'submit'}),said=attr(el('span','name-said'),{role:'alert'});
     name.value=source.title;
-    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),said,remover());
+    // A coming trip can also get a new first and last day.
+    const was=[source.days[0]?.date||'',source.days.at(-1)?.date||''],dates=was.map((v,i)=>{const n=attr(el('input'),{type:'date','aria-label':i?'Last day':'First day'});n.value=v;return n}),span=planOn()?el('div','name-dates',dates[0],el('span','','to'),dates[1]):null;
+    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),span,said,remover());
     form.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
     form.addEventListener('submit',async e=>{
       e.preventDefault();
       const value=name.value.trim().replace(/\s+/g,' ');
       if(go.disabled)return;
-      if(value===source.title||!/\p{L}/u.test(value))return value===source.title?close():name.focus();
+      const now=dates.map(n=>n.value),moved=!!span&&now.join()!==was.join();
+      if(!/\p{L}/u.test(value))return name.focus();
+      if(value===source.title&&!moved)return close();
       go.disabled=true;said.textContent='';
       try{
-        await accessRequest('ri/rename',{key,name:value,before:source.named||''},signal);
+        if(moved)await accessRequest('ri/dates',{key,start:now[0],end:now[1],before:was},signal);
+        if(moved){was.splice(0,2,...now);menuTrips=null}
+        if(value!==source.title)await accessRequest('ri/rename',{key,name:value,before:source.named||''},signal);
         if(signal.aborted)return;
         menuTrips=null;navigate(new URL(location.pathname,location.origin),false);
       }catch(error){
         if(signal.aborted)return;
         if([401,403].includes(error.status))return invalidate();
-        go.disabled=false;said.textContent=error.status===409?'It changed elsewhere. Reload the trip.':'Couldn’t save. Try again.';
+        go.disabled=false;said.textContent=error.said||(error.status===409?'It changed elsewhere. Reload the trip.':'Couldn’t save. Try again.');
       }
     });
     title.hidden=true;title.after(form);name.focus();name.select();
@@ -3074,8 +3117,8 @@ function settingsWindow(opener){
     gone();
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
     body.replaceChildren(
-      el('section','',el('h3','','Booking emails'),
-        row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one.',sort)),
+      el('section','',el('h3','','BookBot'),
+        row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one. Import a booking file and connect the mailbox here too.',sort)),
       // The server sends the list it runs from, so this page never describes a job that isn't there.
       ...(jobs.length?[el('section','',el('h3','','Runs by itself'),jobs.map(j=>jobRow(j,j.key==='mail'&&!mail.connected?'Off':j.key==='calendar'&&!calendar?.on?'Off':j.key==='flights'&&!keys.flights?'Off':j.key==='read'&&!keys.claude?'Off':!j.at?'Not yet':Date.now()/1000-j.at>1800?'Late':j.ok?'Working':'Trying again')))]:[]),
       ...(onOpen.length?[el('section','',el('h3','','Runs when you open something'),onOpen.map(j=>jobRow(j,'')))]:[]),
@@ -3477,7 +3520,7 @@ const paper={
   sans:'font-family:system-ui,-apple-system,Helvetica,Arial,sans-serif;',
   serif:'font-family:"Source Serif 4",Georgia,serif;font-variant-numeric:lining-nums;',
   title:'font-family:"Cormorant Garamond",Georgia,serif;font-variant-numeric:lining-nums;',
-  badge:{Booked:'background:#e0f1e9;color:#12573f;',Planned:'background:#e2edf8;color:#215388;'}
+  badge:{Booked:'background:#e0f1e9;color:#12573f;',Planned:'background:#e2edf8;color:#215388;',Pending:'background:#fbecc9;color:#7a4d08;'}
 };
 const privateLink=/^https:\/\/(?:(?:docs|drive|mail|sheets|spreadsheets)\.google\.com|(?:[\w-]+\.)*tripit\.com)(?:[/?#]|$)/i;
 function inked(tag,css,...children) {
@@ -3783,10 +3826,11 @@ function placeLinks(p){
 function planEditor({row,scope,days,look,save,done}) {
   const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'status'});
   const input=(value,rest)=>{const n=attr(el('input'),{autocomplete:'off',...rest});n.value=value||'';return n};
-  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||''};
+  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||'',book:!!row.book};
   const name=input(first.name,{maxlength:80,required:''}),day=el('select'),start=input(first.start,{type:'time'}),end=input(first.end,{type:'time'});
-  const address=input(first.address,{maxlength:200}),notes=attr(el('textarea'),{maxlength:1500,rows:4}),found=el('div','edit-found');
+  const address=input(first.address,{maxlength:200}),notes=attr(el('textarea'),{maxlength:1500,rows:3}),found=el('div','edit-found');
   notes.value=first.notes;
+  const book=attr(el('input'),{type:'checkbox'});book.checked=first.book;
   day.append(new Option('No day yet',''),...days.map(d=>new Option(formatDay(d),d)));day.value=first.day;
   // The part of the day, for a plan without an hour. An hour decides the part by itself.
   const slotOf=()=>start.value?partAt(start.value):slot,said1=dayPart({...row,date:first.day||'-',start:'',end:'',endDate:''},first.day||'-')[0];
@@ -3834,19 +3878,19 @@ function planEditor({row,scope,days,look,save,done}) {
     }
   });
   const form=el('form','edit-form',el('label','','Name',name),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
-    el('div','edit-where',el('label','','Address',address),look?find:null),found,el('label','','Notes',notes),el('div','edit-go',drop,said,go));
+    el('div','edit-where',el('label','','Address',address),look?find:null),found,el('label','','Notes',notes),el('label','edit-book',book,'To book'),el('div','edit-go',drop,said,go));
   // The form explains itself. Safari's own check can refuse a form whose boxes are all fine.
   form.noValidate=true;
   const panel=attr(el('dialog','plan-edit',el('header','',attr(el('h2','','Edit plan'),{id:'edit-heading'}),crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'edit-heading'});
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(go.disabled)return;
-    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim()};
+    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim(),book:book.checked};
     if(!/\p{L}/u.test(now.name)){said.textContent='Type a name.';name.focus();return}
     if(now.day&&now.end&&!now.start){said.textContent='Give it a start time too.';start.focus();return}
     if(now.day&&!(row.endDate>row.date)&&now.end&&now.end<=now.start){said.textContent='The end is before the start.';end.focus();return}
     const edit=Object.fromEntries(['name','start','end','address','notes'].filter(k=>now[k]!==first[k]&&!(k==='address'&&place)).map(k=>[k,now[k]]));
-    const set={...(Object.keys(edit).length?{edit}:{}),...(now.day!==first.day?{day:now.day,star:true}:{}),...(now.day&&!now.start&&slot!==(first.start?said1:was)?{part:slot}:{})};
+    const set={...(Object.keys(edit).length?{edit}:{}),...(now.day!==first.day?{day:now.day,star:true}:{}),...(now.day&&!now.start&&slot!==(first.start?said1:was)?{part:slot}:{}),...(now.book!==first.book?{book:now.book}:{})};
     if(set.part)now.part=set.part;
     if(!place&&!Object.keys(set).length)return panel.close();
     go.disabled=true;said.textContent='Saving…';
@@ -3905,7 +3949,7 @@ function planItems(source,data,{plan,ideas,removed,pics,top},look){
     const booked=e.status==='Booked',day=booked||e.status==='Planned'?e.date:'';
     let about=(e.description||to.edit?.notes||'').replace(/\s+/g,' ').replace(/^[^—]{2,60} — /,'');
     about=about.charAt(0).toUpperCase()+about.slice(1);
-    const x={id:e.id,end:e.end,endDate:e.endDate,notes:planNotes(e),name:to.edit?.name||mark.name||e.name.replace(/^Check in · /,''),tab,group,tier:mark.tier||(mine?'Local Favorites':''),tag:mark.tag||(mark.place?'Top Rated':''),pic:mark.pic||pics?.[e.id]||'',place:mine?.place||mark.place,
+    const x={id:e.id,book:!booked&&!!to.book,end:e.end,endDate:e.endDate,notes:planNotes(e),name:to.edit?.name||mark.name||e.name.replace(/^Check in · /,''),tab,group,tier:mark.tier||(mine?'Local Favorites':''),tag:mark.tag||(mark.place?'Top Rated':''),pic:mark.pic||pics?.[e.id]||'',place:mine?.place||mark.place,
       source:mark.source||'',url:mark.url||'',part:to.part??mark.part??'',time:e.start,town:ride?source.days.find(d=>d.date===e.date)?.locations.find(n=>towns.includes(n))||'':home.get(e.id)||(towns.includes(e.town)?e.town:held?source.days.find(d=>d.date===e.date)?.locations.findLast(n=>towns.includes(n))||towns[0]||'':''),day,booked,star:booked||!!day||!!to.star,gone:!booked&&!!to.gone,
       about,address:e.address,links:mine?.place?placeLinks(mine.place):e.links,lat:e.lat,lon:e.lon,tips:[],also:[],into:mark.into,mine:!!mine&&e.id.startsWith('own-')};
     if(x.about.toLowerCase()===x.name.toLowerCase())x.about='';
@@ -4202,7 +4246,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     planEditor({row:{...x,start:x.time},days:allDays,look:saved.top?.open?q=>ask({look:q}):null,save,done:(now,got)=>{
       if(now.gone){x.gone=true;x.also.forEach(id=>save({id,set:{gone:true}}).catch(()=>{}));draw();say(x.name+' is removed');return}
       const was=x.address,moved=now.day!==x.day;
-      Object.assign(x,{name:now.name,day:now.day,time:now.day?now.start:'',end:now.end,address:now.address,star:x.star||!!now.day},now.part?{part:now.part}:{});
+      Object.assign(x,{book:now.book,name:now.name,day:now.day,time:now.day?now.start:'',end:now.end,address:now.address,star:x.star||!!now.day},now.part?{part:now.part}:{});
       if(now.notes!==x.notes)Object.assign(x,{notes:now.notes,about:now.notes.replace(/\s+/g,' ')});
       if(got?.place)Object.assign(x,{lat:got.place.lat,lon:got.place.lon,links:placeLinks(got.place),pic:got.pic||x.pic});
       else if(now.address!==was)Object.assign(x,{lat:null,lon:null,links:now.address?[{text:'Google Maps',url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(now.name+', '+now.address)}]:[]});
@@ -4226,7 +4270,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     show(more,shown);
     const tips=x.tips.length?el('details','plan-tips',el('summary','',x.tips.length+(x.tips.length===1?' tip':' tips')+' for here'),x.tips.map(t=>el('p','',t))):null;
     const node=attr(el('div','plan-item '+s+(fixed(x)?' read':'')+(shown?' open':''),fixed(x)?null:star,face(x),
-      el('div','plan-text',el('div','plan-title',name,x.fresh?el('span','plan-tag new','New'):x.tag?el('span','plan-tag',x.tag):null,x.mine?el('span','plan-tag yours','Yours'):null,
+      el('div','plan-text',el('div','plan-title',name,x.fresh?el('span','plan-tag new','New'):x.tag?el('span','plan-tag',x.tag):null,x.mine?el('span','plan-tag yours','Yours'):null,x.book&&!x.booked?el('span','plan-tag tobook','To book'):null,
           x.mine&&!x.place&&!look&&saved.top?.open?attr(button('text-link plan-look','Look up',e=>fillIn(x,e.currentTarget)),{'aria-label':'Look up '+x.name}):null),
         x.place?field('div','plan-facts',placeFacts(x.place,x.day)):null,
         closedOn(x.place,x.day)?el('div','plan-closed','Google lists it as closed on '+formatDay(x.day)):null,
@@ -4238,7 +4282,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     const booking=matchedBookings.get(x.bookedId||x.id);
     if(fixed(x))return attr(el('div','plan-chip '+state(x),face(x),attr(button('plan-label',[x.time?el('b','',x.time):null,x.name].filter(Boolean),()=>visit(x.day)),x.day?{}:{disabled:''}),
       x.booked?booking?named(button('plan-booked','BOOKED',()=>bookingDialog(booking)),'Booking details for '+x.name):el('span','plan-booked','BOOKED'):null),{'data-event':x.id});
-    const label=el('span','plan-label',x.day&&x.time?el('b','',x.time):null,x.name,closedOn(x.place,x.day)?el('span','plan-closed','Closed that day'):null);
+    const label=el('span','plan-label',x.day&&x.time?el('b','',x.time):null,x.name,closedOn(x.place,x.day)?el('span','plan-closed','Closed that day'):null,x.book&&!x.booked?el('span','plan-due','To book'):null);
     const off=x.booked?booking?named(button('plan-booked','BOOKED',()=>bookingDialog(booking)),'Booking details for '+x.name):el('span','plan-booked','BOOKED'):
       named(button('plan-off','×',()=>x.day?wait(x):drop(x)),x.day?'Take '+x.name+' off this day':'Remove '+x.name);
     return attr(drag(el('div','plan-chip '+state(x),face(x),x.booked?label:named(button('plan-label',[...label.childNodes],e=>pickDay(x,e.currentTarget)),'Move '+x.name),
@@ -4886,6 +4930,7 @@ async function view() {
   if(account.claimed)pendingTicket='';
   render(requested,payload);
   connectNavigation();
+  openAsked().catch(()=>{});
   // Recheck active sessions on focus and after restoring from the back-forward cache.
   let checkedAt=Date.now();
   const same=async()=>{

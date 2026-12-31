@@ -717,6 +717,8 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   font:400 10px/1.5 system-ui,sans-serif; letter-spacing:.07em; padding:2px 6px }
 .entry .event-status[data-status="Booked"] { background:#e0f1e9; color:#12573f }
 .entry .event-status[data-status="Planned"] { background:#e2edf8; color:#215388 }
+.entry .event-status[data-status="Pending"] { background:#fbecc9; color:#7a4d08 }
+.entry .event-detail .shut-note { font:600 13px/1.4 system-ui,sans-serif; color:#a4391f }
 .quick-line dd { display:flex; flex-wrap:wrap; gap:5px 17px }
 .quick-line .event-brief { display:inline-flex; align-items:baseline; gap:8px; overflow-wrap:anywhere }
 .commitments dt { font:400 11px/1.6 system-ui,sans-serif; color:var(--muted); text-transform:uppercase; letter-spacing:.08em }
@@ -743,6 +745,7 @@ dialog.pack-open { width:min(1140px,96%); padding-bottom:10px }
   }
   .entry .event-status[data-status="Booked"] { background:#edf7f2 }
   .entry .event-status[data-status="Planned"] { background:#eff5fc }
+  .entry .event-status[data-status="Pending"] { background:#fdf5e2 }
   .event-detail { break-inside:avoid }
 }
 
@@ -1312,6 +1315,8 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-tag{font:500 12px var(--ui);color:var(--muted);background:#eef0ee;border-radius:4px;padding:2px 7px;white-space:nowrap}
 .plan-closed{font:600 12px/1.4 var(--ui);color:#a4391f}
 .plan-label .plan-closed{display:block}
+.plan-due{display:block;font:600 12px/1.4 system-ui,sans-serif;color:#7a4d08}
+.edit-form .edit-book{display:flex;align-items:center;gap:8px}.edit-form .edit-book input{width:18px;height:18px;min-height:0;margin:0;accent-color:#7a4d08}
 .plan-facts{font:500 12.5px/1.45 var(--ui);color:#7a5a2c}
 .plan-window .plan-look{font:500 12.5px var(--ui);min-height:0;padding:2px 0;color:var(--sea);white-space:nowrap}
 .plan-again:disabled{opacity:.7;cursor:default}
@@ -1323,6 +1328,7 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-window .plan-menu>.plan-typed{font:500 13.5px var(--ui);color:var(--sea);border-top:1px solid var(--edge);border-radius:0;margin-top:4px}
 .plan-tag.new{background:#e2edf8;color:#215388}
 .plan-tag.yours{background:#fbe9da;color:#8a4b2a}
+.plan-tag.tobook{background:#fbecc9;color:#7a4d08}
 .plan-about{font:400 13px/1.42 var(--ui);color:#5f6b73;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .plan-item.open .plan-about{display:block}
 .plan-more{font:400 13px/1.42 var(--ui);color:#5f6b73;margin-top:5px}
@@ -1512,6 +1518,7 @@ button.cross:hover,.plan-window .plan-close.cross:hover{color:var(--clay,#8f4e2c
 }
 
 /* Changing a packing list */
+.edit-form .pack-from{margin:0;font:400 14px/1.45 system-ui,sans-serif;color:var(--muted)}
 .pack-row{display:flex;align-items:center;gap:4px}
 .pack-pane .pack-edit{flex:1;width:auto;min-width:0;height:32px;margin:2px 0;padding:0 8px;border:1px solid var(--edge);border-radius:5px;background:#fff;font:400 14px var(--text);cursor:text}
 .pack-pane :is(.pack-off,.pack-plus){flex:none;width:32px;height:32px;min-height:0;padding:0;border:0;background:none;color:var(--sea);font:400 20px/1 var(--ui);cursor:pointer}
@@ -1556,7 +1563,7 @@ button.cross:hover,.plan-window .plan-close.cross:hover{color:var(--clay,#8f4e2c
 /* Changing one plan */
 .event-edit{margin-left:4px;font:500 13px/1.4 system-ui,sans-serif;vertical-align:1px}
 .plan-more .plan-change{font:500 13px/1.6 system-ui,sans-serif}
-dialog.plan-edit{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0 22px 20px;border:0;border-radius:12px;background:#fff;color:var(--ink);overflow:auto}
+dialog.plan-edit{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0 22px;border:0;border-radius:12px;background:#fff;color:var(--ink);overflow:auto}
 .plan-edit header{display:flex;align-items:center;justify-content:space-between;padding:12px 0 6px}
 .plan-edit h2{margin:0;font:600 26px/1.1 var(--display)}
 .edit-form{display:grid;gap:12px}
@@ -1573,9 +1580,9 @@ dialog.plan-edit{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24p
 .edit-found:empty{display:none}.edit-found{display:grid;gap:2px;margin-top:-4px}.edit-found p{margin:0;font:400 13px/1.4 system-ui,sans-serif;color:var(--muted)}
 .edit-match{display:grid;gap:1px;padding:7px 10px;border:0;border-radius:6px;background:none;text-align:left;font:400 13px/1.4 system-ui,sans-serif;color:var(--body);cursor:pointer}
 .edit-match:is(:hover,:focus-visible){background:var(--wash)}.edit-match b{font-weight:600;font-size:14px;color:var(--ink)}.edit-match small{font-size:12px;color:#5f6b73}
-.edit-go{display:flex;align-items:center;justify-content:space-between;gap:12px}.edit-said{margin:0;font:400 13px/1.4 system-ui,sans-serif;color:var(--clay)}
+.edit-go{position:sticky;bottom:0;padding:10px 0 16px;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px}.edit-said{margin:0;font:400 13px/1.4 system-ui,sans-serif;color:var(--clay)}
 .edit-drop{min-height:42px;padding:0 4px;border:0;background:none;color:var(--clay);font:600 14px system-ui,sans-serif;cursor:pointer}.edit-drop:hover{text-decoration:underline}.edit-drop.sure{padding:0 14px;border:1px solid var(--clay);border-radius:6px}.edit-go .edit-said{flex:1}.edit-go .plan-save{min-height:42px;padding:0 26px;border:0;border-radius:6px;background:var(--sea);color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
-@media(max-width:600px){dialog.plan-edit{padding:0 14px 16px}.edit-when label:first-child,.edit-parts{grid-column:1/-1}.edit-form :is(input,select,textarea){font-size:16px}}
+@media(max-width:600px){dialog.plan-edit{padding:0 14px}.edit-when label:first-child,.edit-parts{grid-column:1/-1}.edit-form :is(input,select,textarea){font-size:16px}}
 /* The touch area may be tall. The line stays as low as any other. */
 .quick-line .plan-free{margin-block:-14px}
 @media print{.event-edit,.plan-edit,.quick-line:has(.plan-free){display:none!important}}
@@ -1891,6 +1898,7 @@ dialog.cover-panel{width:min(980px,calc(100% - 32px));max-height:calc(100dvh - 3
 .name-edit .glyph{width:20px;height:20px}
 .name-form{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;box-sizing:border-box;width:min(640px,100%);margin:0 auto 14px;padding:10px;border-radius:10px;background:#fff;color:var(--ink)}
 .name-form input{flex:1 1 0;min-width:0;min-height:42px;padding:6px 12px;border:1px solid #bdd0d6;border-radius:7px;font:500 17px/1.3 system-ui,sans-serif}
+.name-dates{flex-basis:100%;display:flex;align-items:center;gap:8px;font:400 14px/1.4 system-ui,sans-serif}.name-dates span{flex:none}.name-form .name-dates input{flex:0 1 170px;padding-inline:8px;font-size:16px}
 .name-form button{min-height:42px}.name-save{padding:0 18px;border:0;border-radius:7px;background:var(--sea);color:#fff;font:600 14px/1 system-ui,sans-serif;cursor:pointer}
 .name-form .name-close{flex:none;width:36px;border:0;background:none;color:var(--sea);font-size:22px;cursor:pointer}.name-said:empty{display:none}.name-said{flex-basis:100%;font:400 13px/1.4 system-ui,sans-serif;color:#a4391f}
 @media print{.name-edit{display:none!important}}
@@ -1942,7 +1950,7 @@ main:has(.date-row.has-sky){--strip:57px}
 .name-remove button{min-height:36px;padding:0;border:0;background:none;color:#a4391f;font:500 13px/1.4 system-ui,sans-serif;cursor:pointer}
 .name-remove .name-gone{padding:0 14px;border-radius:7px;background:#a4391f;color:#fff}
 /* Deleting asks one thing. The name and its buttons step aside. */
-.name-form.deleting>:is(input,.name-save,.name-close){display:none}
+.name-form.deleting>:is(input,.name-dates,.name-save,.name-close){display:none}
 .deleting{padding:20px 24px}.deleting .name-said{text-align:center}
 .deleting .name-remove{justify-content:center;gap:14px 20px;order:-1}
 .name-remove p{flex-basis:100%;margin:0;font:400 15px/1.5 system-ui,sans-serif;text-align:center;text-wrap:balance}.name-remove p strong{display:block;font-weight:600;font-size:17px}
@@ -1955,3 +1963,4 @@ main:has(.date-row.has-sky){--strip:57px}
 .panel:has(>.day-flow>:last-child:not(.event-detail)):not(:has(>.night:not([hidden])))>.day-actions:not(:has(a,.day-map)){display:none}
 .panel:has(>.day-flow>:last-child:not(.event-detail)):not(:has(>.night:not([hidden])))>.day-actions:not(:has(a,.day-map))+.fold.cross.cross{margin-top:-14px;margin-bottom:2px}
 }
+.export-said a{white-space:nowrap}
