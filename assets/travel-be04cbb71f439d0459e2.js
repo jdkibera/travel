@@ -566,7 +566,9 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
 
 // The published inventory and a live read share one projection. Only the
 // verified workbook and numeric tab ID from the sealed guide can supply rows.
-function eventBadge(status) {
+function eventBadge(e) {
+  // Pending is a plan somebody still has to book.
+  const status=e.status==='Planned'&&e.book?'Pending':e.status;
   return attr(el('span','event-status',status),{'data-status':status});
 }
 // How a plan ends on a later day.
@@ -580,7 +582,7 @@ function eventBrief(e,iso) {
   const range=iso===e.date && e.start && e.end && e.endDate===iso && e.end!==e.start;
   const name=e.name.endsWith('…') && e.description && e.description.length<=160?e.description:e.name;
   const paper=eventLabel({...e,name,start:range?e.start+'–'+e.end:e.start},iso);
-  return withBooking(attr(el('span','event-brief',eventBadge(e.status),' ',el('span','brief-label',label),
+  return withBooking(attr(el('span','event-brief',eventBadge(e),' ',el('span','brief-label',label),
     paper!==label?el('span','print-label',paper):null),
     {'data-event':e.id}));
 }
@@ -589,8 +591,8 @@ function eventDetail(e,iso,tag='li') {
   const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end,e.endZone!==e.zone?e.endZone:''].filter(Boolean).join(' · '):'';
   const notes=[saidOnce(e.name,e.description||''),e.notes].filter(Boolean);
   return withBooking(attr(el(tag,'event-detail',
-    el('div','event-when',eventBadge(e.status),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?endWord(e)+time:time].filter(Boolean).join(' – '))),
-    el('strong','',e.name),notes.map(line=>el('p','',line)),bookingSources(e.links?.map(l=>l.text==='Google Maps'?{...l,text:'Map'}:l))),
+    el('div','event-when',eventBadge(e),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?endWord(e)+time:time].filter(Boolean).join(' – '))),
+    el('strong','',e.name),e.shut&&iso===e.date?el('p','shut-note','Google lists it as closed on '+formatDay(iso)):null,notes.map(line=>el('p','',line)),bookingSources(e.links?.map(l=>l.text==='Google Maps'?{...l,text:'Map'}:l))),
     {'data-event':e.id,'data-on':iso}));
 }
 
@@ -716,8 +718,8 @@ function dayHeader(day, open, send, select, actions) {
   const stayCard=show(el('section','night',el('h3','','Stay'),
     day.nights.map(e=>eventDetail(e,day.date,'div'))),day.nights.length);
   const panel=attr(el('div','panel',
-    el('figure','wide',picture(day.photo,day.alt,'scene'),
-      el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title))),
+    show(el('figure','wide',picture(day.photo,day.alt,'scene'),
+      el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title))),Boolean(day.photo)),
     dayWarnings(day),el('div','columns'),
     stayCard,actions,close
   ),{id:'detail-'+day.date,role:'region','aria-labelledby':fold.id});
@@ -1316,7 +1318,7 @@ function guidePage(source) {
   const tripTools=attr(el('div','trip-tools',actions([
     ['tripit',outbound('TripIt',data.links.tripit)],
     ...(data.links.maps?[['maps',tool(link(icon('foldedMap'),data.links.maps),'Google Maps')]]:[]),
-    ...(account.manager?[['sheet',exportTool(data)]]:[]),
+    ...(account.manager?[['sheet',exportTool()]]:[]),
     ['print',tool(button('',icon('print'),()=>window.print()),'Print')],
   ])),{role:'group','aria-label':'Trip tools'});
   const strip=show(el('div','tab-strip',tabs[0],today,tabs.slice(1)),days.length);
@@ -1469,9 +1471,24 @@ function guidePage(source) {
 // The access service decides who can view each trip. A URL carries no grant.
 const apiOrigin=document.querySelector('meta[name="travel-api"]')?.content||location.origin;
 const homeTitle=document.title;
-// Every address opens this page. An old address of the Booking page carries on there.
+// Every address opens this page. An old address of the Booking page leads to the trip, with its bookings open.
 const oldDesk=location.pathname.match(/^\/travel\/reservations\/((?:booking|review)\/[1-9]\d*|[a-z0-9-]+)\/?$/);
-if(oldDesk)location.replace('/travel/reservations/#'+(oldDesk[1].includes('/')?'at=':'trip=')+oldDesk[1]);
+if(oldDesk)location.replace(oldDesk[1].includes('/')?'/travel/#booking='+encodeURIComponent(oldDesk[1]):'/travel/'+oldDesk[1]+'/#booking');
+const askedFor=location.hash.match(/^#(settings|booking)(?:=(.+))?$/);
+if(askedFor)history.replaceState(history.state,'',location.pathname+location.search);
+// Settings, the bookings of a trip, or one booking, as an old link asks for.
+async function openAsked(){
+  if(!askedFor||!account.manager)return;
+  const [,what,raw]=askedFor,id=raw?decodeURIComponent(raw):'',path=/^(booking|review)\/[1-9]\d*$/.test(id)?'/travel/reservations/'+id+'/':'';
+  if(what==='settings')return settingsWindow(null);
+  if(requested!=='*'){
+    await bookingsIn.catch(()=>{});
+    return openDesk({trip:tripHere(),name:activeReview?.data?.title||'',path,record:[...matchedBookings.values()].find(r=>path&&r.path===path)||null},null);
+  }
+  const home=(await allTrips()).find(r=>r.t.entries?.some(e=>e.id===id||path&&e.path===path)),entry=home?.t.entries.find(e=>e.id===id||path&&e.path===path);
+  if(home)location.assign(home.href+'#booking='+encodeURIComponent((entry.path||'').replace(/^\/travel\/reservations\/|\/$/g,'')));
+  else if(path.includes('/review/'))openDesk({mode:'loose',name:'Emails without a trip',path},null);
+}
 // Any address is a trip. The server knows which exist.
 function scopeOf(url) {
   const slug=url.pathname.split('/')[2];
@@ -2695,7 +2712,8 @@ function saidOnce(name,text) {
   const rest=text.slice(i).replace(/^[\s—–·:;,.)-]+/,'');
   return rest.charAt(0).toUpperCase()+rest.slice(1);
 }
-// A trip as a new Google Sheet. It is a copy to read, print or share: the site never reads it back.
+// A trip as one Google Sheet. It is a copy to read, print or share: the site never reads it back.
+// The first time it is made in the Google account of the person who asks. From then on the site keeps that same sheet up to date by itself.
 // Google is asked only for the files this site makes. It cannot see any other file.
 const exportScope='https://www.googleapis.com/auth/drive.file';
 function exportGrant(signal){
@@ -2705,75 +2723,53 @@ function exportGrant(signal){
       callback:r=>typeof r?.access_token==='string'&&r.access_token&&!r.error&&r.scope?.split(/\s+/).includes(exportScope)?resolve(r.access_token):failure(),error_callback:failure}).requestAccessToken();
   }));
 }
-function exportBook(source,data,packing){
-  const made=new Date().toLocaleDateString('en-US',{day:'numeric',month:'long',year:'numeric'}),page=location.origin+location.pathname.split('/').slice(0,3).join('/')+'/';
-  const text=(value,look={},url='')=>({userEnteredValue:{stringValue:String(value||'')},userEnteredFormat:{wrapStrategy:'WRAP',verticalAlignment:'TOP',...look,textFormat:{...look.textFormat,...(url?{link:{uri:url}}:{})}}});
-  const ink={red:.12,green:.2,blue:.29},pale={red:.93,green:.96,blue:.97},head={backgroundColor:ink,textFormat:{bold:true,foregroundColor:{red:1,green:1,blue:1}}},side={textFormat:{bold:true,foregroundColor:ink},backgroundColor:pale};
-  const note='Generated from the site on '+made+'. Change the trip there. Changes made here are not read back.';
-  const sheet=(sheetId,title,widths,rows,frozen)=>({properties:{sheetId,title,gridProperties:{rowCount:rows.length,columnCount:widths.length,frozenRowCount:frozen}},
-    data:[{startRow:0,startColumn:0,rowData:rows.map(values=>({values})),columnMetadata:widths.map(pixelSize=>({pixelSize}))}],
-    protectedRanges:[{range:{sheetId},description:note,warningOnly:true}]});
-  const plain={wrapStrategy:'OVERFLOW_CELL'},top=name=>[[text(name,{...plain,textFormat:{bold:true,fontSize:16,foregroundColor:ink}},page)],[text(note,{...plain,textFormat:{italic:true}})]];
-  const rows=[...top(data.title+' · '+data.dates),['Date','Day','Time','Until','What','Type','Status','Town','Address','Confirmation','Notes'].map(t=>text(t,head))];
-  const kind=e=>e.type==='Lodging'?'Stay':e.type==='Transportation'?'Travel':e.kind||e.type;
-  for(const day of source.days){
-    const events=source.agenda.filter(e=>e.date===day.date&&e.status!=='Maybe').sort((a,b)=>(a.start||'99').localeCompare(b.start||'99')),label=formatDay(day.date);
-    if(!events.length)rows.push([text(label,side),text(day.title)]);
-    events.forEach((e,i)=>rows.push([text(label,side),text(i?'':day.title),text(e.start),text(e.end&&e.endDate&&e.endDate!==e.date?formatDay(e.endDate)+' '+e.end:e.end),
-      text(e.name,{textFormat:{bold:e.status==='Booked'}},/^https:\/\//.test(e.url)?e.url:''),text(kind(e)),text(e.status),text(e.town),text(e.address),text(matchedBookings.get(e.id)?.data.reference),text(planNotes(e))]));
-  }
-  const ideas=source.agenda.filter(e=>e.status==='Maybe');
-  if(ideas.length)rows.push([text('')],[text('Ideas, no day yet',side)],...ideas.map(e=>[text(''),text(''),text(''),text(''),text(e.name),text(kind(e)),text('Idea'),text(e.town),text(e.address),text(''),text(planNotes(e))]));
-  const sheets=[sheet(1,'Itinerary',[110,190,60,90,240,90,80,110,240,120,380],rows,3)];
-  if(packing?.length){
-    const sections=[...new Set(packing.flatMap(g=>g.items.map(i=>i.heading)))],lines=[...top('Packing List'),[text('Category',head),...packing.flatMap(g=>[text(g.name,head),text('✓',head)])]];
-    for(const h of sections){
-      const own=packing.map(g=>g.items.filter(i=>i.heading===h)),n=Math.max(...own.map(l=>l.length));
-      for(let k=0;k<n;k++)lines.push([text(k?'':h,side),...own.flatMap(l=>[text(l[k]?.label),text(l[k]?.checked?'✓':'')])]);
-    }
-    sheets.push(sheet(2,'Packing list',[130,...packing.flatMap(()=>[170,34])],lines,3));
-  }
-  return {properties:{title:data.title+' · from the site, '+made},sheets};
-}
 // Every export goes into one folder the site made. It is found by its mark, so it can be renamed or moved anywhere in Drive.
-async function exportFile(token,book,signal){
+async function exportFile(token,{book,share,properties},signal){
   const ask=async(url,method='GET',body)=>{
     const answer=await fetch(url,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
     if(!answer.ok)throw Object.assign(new Error(),{status:answer.status});
     return answer.json();
   };
   const files='https://www.googleapis.com/drive/v3/files',mark={travel:'exports'};
-  const {spreadsheetId:id,spreadsheetUrl:url}=await ask('https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId,spreadsheetUrl','POST',book);
-  if(!/^[\w-]+$/.test(id)||!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(url))throw Error();
+  const {spreadsheetId:id}=await ask('https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId','POST',book);
+  if(!/^[\w-]{20,100}$/.test(id))throw Error();
   try{
     const found=await ask(files+'?'+new URLSearchParams({q:"appProperties has { key='travel' and value='exports' } and mimeType='application/vnd.google-apps.folder' and trashed=false",orderBy:'createdTime',pageSize:'1',fields:'files(id)'}));
     const folder=found.files?.[0]?.id||(await ask(files+'?fields=id','POST',{name:'Trip exports',mimeType:'application/vnd.google-apps.folder',appProperties:mark})).id;
     await ask(files+'/'+id+'?'+new URLSearchParams({addParents:folder,removeParents:'root',fields:'id'}),'PATCH',{});
-    return {url,filed:true};
   }catch(error){
     // The sheet exists. Never make a second one because it could not be filed.
     if(signal.aborted)throw error;
-    return {url,filed:false};
   }
+  // The site's own account may write to this one sheet, and the sheet says which trip it belongs to.
+  await ask(files+'/'+id+'?fields=id','PATCH',{properties});
+  await ask(files+'/'+id+'/permissions?'+new URLSearchParams({sendNotificationEmail:'false',fields:'id'}),'POST',{type:'user',role:'writer',emailAddress:share});
+  return id;
 }
-function exportTool(data){
-  let busy=null;
+function exportTool(){
+  const slug=tripHere();let busy=null,first=null;
   const said=attr(el('span','export-said'),{role:'status'});
   const go=attr(button('',icon('workbook'),async()=>{
     if(busy)return;
-    const {signal}=guideLife,source=activeReview?.source;
-    if(!source)return;
-    busy=true;said.textContent='Making a Google Sheet…';wrap.classList.add('open');
+    const {signal}=guideLife;
+    busy=true;said.textContent='Updating the Google Sheet…';wrap.classList.add('open');
     try{
-      const token=await exportGrant(signal),packing=data.packing?(await accessRequest('ri/packing',{scope:requested},signal)).groups:null;
-      const {url,filed}=await exportFile(token,exportBook(source,data,packing),signal);
-      said.replaceChildren(filed?'Saved in “Trip exports” in Drive. ':'Saved in My Drive. ',link('Open it ↗',url));
+      // Google's window must open right after a tap. If the browser held it back, the next tap opens it at once.
+      let answer=first||await accessRequest('ri/export',{slug},signal);const made=!answer.url;
+      if(made){
+        said.textContent='Making a Google Sheet…';first=answer;
+        const token=await exportGrant(signal);first=null;
+        answer=await accessRequest('ri/export',{slug,made:await exportFile(token,answer,signal)},signal);
+      }
+      if(!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(answer.url))throw Error();
+      said.replaceChildren(made?'Saved in “Trip exports” in Drive. ':'Up to date. ',link('Open it ↗',answer.url));
     }catch(error){
       if(signal.aborted)return;
-      said.textContent=error.status===422?'Google permission is needed to make the sheet. Try again.':'Couldn’t make the sheet. Try again.';
+      if([401,403].includes(error.status))invalidate();
+      said.textContent=error.status===422?'Google permission is needed to make the sheet. Try again.':'Couldn’t save the sheet. Try again.';
     }
     busy=null;
-  }),{title:'Export to a new Google Sheet','aria-label':'Export to a new Google Sheet'});
+  }),{title:'Export to Google Sheets','aria-label':'Export to Google Sheets'});
   go.addEventListener('pointerenter',()=>googleLibrary(guideLife.signal).catch(()=>{}));
   const wrap=el('span','export-tool',go,said);
   document.addEventListener('pointerdown',e=>{if(!busy&&!wrap.contains(e.target)){wrap.classList.remove('open');said.replaceChildren()}},{signal:guideLife.signal});
@@ -3095,8 +3091,8 @@ function settingsWindow(opener){
     gone();
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
     body.replaceChildren(
-      el('section','',el('h3','','Booking emails'),
-        row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one.',sort)),
+      el('section','',el('h3','','BookBot'),
+        row('Emails without a trip',mail.unmatched?mail.unmatched+' to sort':'None',!mail.unmatched,'Choose the trip an email belongs to, or start a new one. Import a booking file and connect the mailbox here too.',sort)),
       // The server sends the list it runs from, so this page never describes a job that isn't there.
       ...(jobs.length?[el('section','',el('h3','','Runs by itself'),jobs.map(j=>jobRow(j,j.key==='mail'&&!mail.connected?'Off':j.key==='calendar'&&!calendar?.on?'Off':j.key==='flights'&&!keys.flights?'Off':j.key==='read'&&!keys.claude?'Off':!j.at?'Not yet':Date.now()/1000-j.at>1800?'Late':j.ok?'Working':'Trying again')))]:[]),
       ...(onOpen.length?[el('section','',el('h3','','Runs when you open something'),onOpen.map(j=>jobRow(j,'')))]:[]),
@@ -3498,7 +3494,7 @@ const paper={
   sans:'font-family:system-ui,-apple-system,Helvetica,Arial,sans-serif;',
   serif:'font-family:"Source Serif 4",Georgia,serif;font-variant-numeric:lining-nums;',
   title:'font-family:"Cormorant Garamond",Georgia,serif;font-variant-numeric:lining-nums;',
-  badge:{Booked:'background:#e0f1e9;color:#12573f;',Planned:'background:#e2edf8;color:#215388;'}
+  badge:{Booked:'background:#e0f1e9;color:#12573f;',Planned:'background:#e2edf8;color:#215388;',Pending:'background:#fbecc9;color:#7a4d08;'}
 };
 const privateLink=/^https:\/\/(?:(?:docs|drive|mail|sheets|spreadsheets)\.google\.com|(?:[\w-]+\.)*tripit\.com)(?:[/?#]|$)/i;
 function inked(tag,css,...children) {
@@ -3804,10 +3800,11 @@ function placeLinks(p){
 function planEditor({row,scope,days,look,save,done}) {
   const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'status'});
   const input=(value,rest)=>{const n=attr(el('input'),{autocomplete:'off',...rest});n.value=value||'';return n};
-  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||''};
+  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||'',book:!!row.book};
   const name=input(first.name,{maxlength:80,required:''}),day=el('select'),start=input(first.start,{type:'time'}),end=input(first.end,{type:'time'});
-  const address=input(first.address,{maxlength:200}),notes=attr(el('textarea'),{maxlength:1500,rows:4}),found=el('div','edit-found');
+  const address=input(first.address,{maxlength:200}),notes=attr(el('textarea'),{maxlength:1500,rows:3}),found=el('div','edit-found');
   notes.value=first.notes;
+  const book=attr(el('input'),{type:'checkbox'});book.checked=first.book;
   day.append(new Option('No day yet',''),...days.map(d=>new Option(formatDay(d),d)));day.value=first.day;
   // The part of the day, for a plan without an hour. An hour decides the part by itself.
   const slotOf=()=>start.value?partAt(start.value):slot,said1=dayPart({...row,date:first.day||'-',start:'',end:'',endDate:''},first.day||'-')[0];
@@ -3855,19 +3852,19 @@ function planEditor({row,scope,days,look,save,done}) {
     }
   });
   const form=el('form','edit-form',el('label','','Name',name),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
-    el('div','edit-where',el('label','','Address',address),look?find:null),found,el('label','','Notes',notes),el('div','edit-go',drop,said,go));
+    el('div','edit-where',el('label','','Address',address),look?find:null),found,el('label','','Notes',notes),el('label','edit-book',book,'To book'),el('div','edit-go',drop,said,go));
   // The form explains itself. Safari's own check can refuse a form whose boxes are all fine.
   form.noValidate=true;
   const panel=attr(el('dialog','plan-edit',el('header','',attr(el('h2','','Edit plan'),{id:'edit-heading'}),crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'edit-heading'});
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(go.disabled)return;
-    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim()};
+    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim(),book:book.checked};
     if(!/\p{L}/u.test(now.name)){said.textContent='Type a name.';name.focus();return}
     if(now.day&&now.end&&!now.start){said.textContent='Give it a start time too.';start.focus();return}
     if(now.day&&!(row.endDate>row.date)&&now.end&&now.end<=now.start){said.textContent='The end is before the start.';end.focus();return}
     const edit=Object.fromEntries(['name','start','end','address','notes'].filter(k=>now[k]!==first[k]&&!(k==='address'&&place)).map(k=>[k,now[k]]));
-    const set={...(Object.keys(edit).length?{edit}:{}),...(now.day!==first.day?{day:now.day,star:true}:{}),...(now.day&&!now.start&&slot!==(first.start?said1:was)?{part:slot}:{})};
+    const set={...(Object.keys(edit).length?{edit}:{}),...(now.day!==first.day?{day:now.day,star:true}:{}),...(now.day&&!now.start&&slot!==(first.start?said1:was)?{part:slot}:{}),...(now.book!==first.book?{book:now.book}:{})};
     if(set.part)now.part=set.part;
     if(!place&&!Object.keys(set).length)return panel.close();
     go.disabled=true;said.textContent='Saving…';
@@ -3926,7 +3923,7 @@ function planItems(source,data,{plan,ideas,removed,pics,top},look){
     const booked=e.status==='Booked',day=booked||e.status==='Planned'?e.date:'';
     let about=(e.description||to.edit?.notes||'').replace(/\s+/g,' ').replace(/^[^—]{2,60} — /,'');
     about=about.charAt(0).toUpperCase()+about.slice(1);
-    const x={id:e.id,end:e.end,endDate:e.endDate,notes:planNotes(e),name:to.edit?.name||mark.name||e.name.replace(/^Check in · /,''),tab,group,tier:mark.tier||(mine?'Local Favorites':''),tag:mark.tag||(mark.place?'Top Rated':''),pic:mark.pic||pics?.[e.id]||'',place:mine?.place||mark.place,
+    const x={id:e.id,book:!booked&&!!to.book,end:e.end,endDate:e.endDate,notes:planNotes(e),name:to.edit?.name||mark.name||e.name.replace(/^Check in · /,''),tab,group,tier:mark.tier||(mine?'Local Favorites':''),tag:mark.tag||(mark.place?'Top Rated':''),pic:mark.pic||pics?.[e.id]||'',place:mine?.place||mark.place,
       source:mark.source||'',url:mark.url||'',part:to.part??mark.part??'',time:e.start,town:ride?source.days.find(d=>d.date===e.date)?.locations.find(n=>towns.includes(n))||'':home.get(e.id)||(towns.includes(e.town)?e.town:held?source.days.find(d=>d.date===e.date)?.locations.findLast(n=>towns.includes(n))||towns[0]||'':''),day,booked,star:booked||!!day||!!to.star,gone:!booked&&!!to.gone,
       about,address:e.address,links:mine?.place?placeLinks(mine.place):e.links,lat:e.lat,lon:e.lon,tips:[],also:[],into:mark.into,mine:!!mine&&e.id.startsWith('own-')};
     if(x.about.toLowerCase()===x.name.toLowerCase())x.about='';
@@ -4223,7 +4220,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     planEditor({row:{...x,start:x.time},days:allDays,look:saved.top?.open?q=>ask({look:q}):null,save,done:(now,got)=>{
       if(now.gone){x.gone=true;x.also.forEach(id=>save({id,set:{gone:true}}).catch(()=>{}));draw();say(x.name+' is removed');return}
       const was=x.address,moved=now.day!==x.day;
-      Object.assign(x,{name:now.name,day:now.day,time:now.day?now.start:'',end:now.end,address:now.address,star:x.star||!!now.day},now.part?{part:now.part}:{});
+      Object.assign(x,{book:now.book,name:now.name,day:now.day,time:now.day?now.start:'',end:now.end,address:now.address,star:x.star||!!now.day},now.part?{part:now.part}:{});
       if(now.notes!==x.notes)Object.assign(x,{notes:now.notes,about:now.notes.replace(/\s+/g,' ')});
       if(got?.place)Object.assign(x,{lat:got.place.lat,lon:got.place.lon,links:placeLinks(got.place),pic:got.pic||x.pic});
       else if(now.address!==was)Object.assign(x,{lat:null,lon:null,links:now.address?[{text:'Google Maps',url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(now.name+', '+now.address)}]:[]});
@@ -4247,7 +4244,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     show(more,shown);
     const tips=x.tips.length?el('details','plan-tips',el('summary','',x.tips.length+(x.tips.length===1?' tip':' tips')+' for here'),x.tips.map(t=>el('p','',t))):null;
     const node=attr(el('div','plan-item '+s+(fixed(x)?' read':'')+(shown?' open':''),fixed(x)?null:star,face(x),
-      el('div','plan-text',el('div','plan-title',name,x.fresh?el('span','plan-tag new','New'):x.tag?el('span','plan-tag',x.tag):null,x.mine?el('span','plan-tag yours','Yours'):null,
+      el('div','plan-text',el('div','plan-title',name,x.fresh?el('span','plan-tag new','New'):x.tag?el('span','plan-tag',x.tag):null,x.mine?el('span','plan-tag yours','Yours'):null,x.book&&!x.booked?el('span','plan-tag tobook','To book'):null,
           x.mine&&!x.place&&!look&&saved.top?.open?attr(button('text-link plan-look','Look up',e=>fillIn(x,e.currentTarget)),{'aria-label':'Look up '+x.name}):null),
         x.place?field('div','plan-facts',placeFacts(x.place,x.day)):null,
         closedOn(x.place,x.day)?el('div','plan-closed','Google lists it as closed on '+formatDay(x.day)):null,
@@ -4259,7 +4256,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     const booking=matchedBookings.get(x.bookedId||x.id);
     if(fixed(x))return attr(el('div','plan-chip '+state(x),face(x),attr(button('plan-label',[x.time?el('b','',x.time):null,x.name].filter(Boolean),()=>visit(x.day)),x.day?{}:{disabled:''}),
       x.booked?booking?named(button('plan-booked','BOOKED',()=>bookingDialog(booking)),'Booking details for '+x.name):el('span','plan-booked','BOOKED'):null),{'data-event':x.id});
-    const label=el('span','plan-label',x.day&&x.time?el('b','',x.time):null,x.name,closedOn(x.place,x.day)?el('span','plan-closed','Closed that day'):null);
+    const label=el('span','plan-label',x.day&&x.time?el('b','',x.time):null,x.name,closedOn(x.place,x.day)?el('span','plan-closed','Closed that day'):null,x.book&&!x.booked?el('span','plan-due','To book'):null);
     const off=x.booked?booking?named(button('plan-booked','BOOKED',()=>bookingDialog(booking)),'Booking details for '+x.name):el('span','plan-booked','BOOKED'):
       named(button('plan-off','×',()=>x.day?wait(x):drop(x)),x.day?'Take '+x.name+' off this day':'Remove '+x.name);
     return attr(drag(el('div','plan-chip '+state(x),face(x),x.booked?label:named(button('plan-label',[...label.childNodes],e=>pickDay(x,e.currentTarget)),'Move '+x.name),
@@ -4907,6 +4904,7 @@ async function view() {
   if(account.claimed)pendingTicket='';
   render(requested,payload);
   connectNavigation();
+  openAsked().catch(()=>{});
   // Recheck active sessions on focus and after restoring from the back-forward cache.
   let checkedAt=Date.now();
   const same=async()=>{
