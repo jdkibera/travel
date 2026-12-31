@@ -716,8 +716,8 @@ function dayHeader(day, open, send, select, actions) {
   const stayCard=show(el('section','night',el('h3','','Stay'),
     day.nights.map(e=>eventDetail(e,day.date,'div'))),day.nights.length);
   const panel=attr(el('div','panel',
-    el('figure','wide',picture(day.photo,day.alt,'scene'),
-      el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title))),
+    show(el('figure','wide',picture(day.photo,day.alt,'scene'),
+      el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title))),Boolean(day.photo)),
     dayWarnings(day),el('div','columns'),
     stayCard,actions,close
   ),{id:'detail-'+day.date,role:'region','aria-labelledby':fold.id});
@@ -1316,7 +1316,7 @@ function guidePage(source) {
   const tripTools=attr(el('div','trip-tools',actions([
     ['tripit',outbound('TripIt',data.links.tripit)],
     ...(data.links.maps?[['maps',tool(link(icon('foldedMap'),data.links.maps),'Google Maps')]]:[]),
-    ...(account.manager?[['sheet',exportTool(data)]]:[]),
+    ...(account.manager?[['sheet',exportTool()]]:[]),
     ['print',tool(button('',icon('print'),()=>window.print()),'Print')],
   ])),{role:'group','aria-label':'Trip tools'});
   const strip=show(el('div','tab-strip',tabs[0],today,tabs.slice(1)),days.length);
@@ -2695,7 +2695,8 @@ function saidOnce(name,text) {
   const rest=text.slice(i).replace(/^[\s—–·:;,.)-]+/,'');
   return rest.charAt(0).toUpperCase()+rest.slice(1);
 }
-// A trip as a new Google Sheet. It is a copy to read, print or share: the site never reads it back.
+// A trip as one Google Sheet. It is a copy to read, print or share: the site never reads it back.
+// The first time it is made in the Google account of the person who asks. From then on the site keeps that same sheet up to date by itself.
 // Google is asked only for the files this site makes. It cannot see any other file.
 const exportScope='https://www.googleapis.com/auth/drive.file';
 function exportGrant(signal){
@@ -2705,75 +2706,53 @@ function exportGrant(signal){
       callback:r=>typeof r?.access_token==='string'&&r.access_token&&!r.error&&r.scope?.split(/\s+/).includes(exportScope)?resolve(r.access_token):failure(),error_callback:failure}).requestAccessToken();
   }));
 }
-function exportBook(source,data,packing){
-  const made=new Date().toLocaleDateString('en-US',{day:'numeric',month:'long',year:'numeric'}),page=location.origin+location.pathname.split('/').slice(0,3).join('/')+'/';
-  const text=(value,look={},url='')=>({userEnteredValue:{stringValue:String(value||'')},userEnteredFormat:{wrapStrategy:'WRAP',verticalAlignment:'TOP',...look,textFormat:{...look.textFormat,...(url?{link:{uri:url}}:{})}}});
-  const ink={red:.12,green:.2,blue:.29},pale={red:.93,green:.96,blue:.97},head={backgroundColor:ink,textFormat:{bold:true,foregroundColor:{red:1,green:1,blue:1}}},side={textFormat:{bold:true,foregroundColor:ink},backgroundColor:pale};
-  const note='Generated from the site on '+made+'. Change the trip there. Changes made here are not read back.';
-  const sheet=(sheetId,title,widths,rows,frozen)=>({properties:{sheetId,title,gridProperties:{rowCount:rows.length,columnCount:widths.length,frozenRowCount:frozen}},
-    data:[{startRow:0,startColumn:0,rowData:rows.map(values=>({values})),columnMetadata:widths.map(pixelSize=>({pixelSize}))}],
-    protectedRanges:[{range:{sheetId},description:note,warningOnly:true}]});
-  const plain={wrapStrategy:'OVERFLOW_CELL'},top=name=>[[text(name,{...plain,textFormat:{bold:true,fontSize:16,foregroundColor:ink}},page)],[text(note,{...plain,textFormat:{italic:true}})]];
-  const rows=[...top(data.title+' · '+data.dates),['Date','Day','Time','Until','What','Type','Status','Town','Address','Confirmation','Notes'].map(t=>text(t,head))];
-  const kind=e=>e.type==='Lodging'?'Stay':e.type==='Transportation'?'Travel':e.kind||e.type;
-  for(const day of source.days){
-    const events=source.agenda.filter(e=>e.date===day.date&&e.status!=='Maybe').sort((a,b)=>(a.start||'99').localeCompare(b.start||'99')),label=formatDay(day.date);
-    if(!events.length)rows.push([text(label,side),text(day.title)]);
-    events.forEach((e,i)=>rows.push([text(label,side),text(i?'':day.title),text(e.start),text(e.end&&e.endDate&&e.endDate!==e.date?formatDay(e.endDate)+' '+e.end:e.end),
-      text(e.name,{textFormat:{bold:e.status==='Booked'}},/^https:\/\//.test(e.url)?e.url:''),text(kind(e)),text(e.status),text(e.town),text(e.address),text(matchedBookings.get(e.id)?.data.reference),text(planNotes(e))]));
-  }
-  const ideas=source.agenda.filter(e=>e.status==='Maybe');
-  if(ideas.length)rows.push([text('')],[text('Ideas, no day yet',side)],...ideas.map(e=>[text(''),text(''),text(''),text(''),text(e.name),text(kind(e)),text('Idea'),text(e.town),text(e.address),text(''),text(planNotes(e))]));
-  const sheets=[sheet(1,'Itinerary',[110,190,60,90,240,90,80,110,240,120,380],rows,3)];
-  if(packing?.length){
-    const sections=[...new Set(packing.flatMap(g=>g.items.map(i=>i.heading)))],lines=[...top('Packing List'),[text('Category',head),...packing.flatMap(g=>[text(g.name,head),text('✓',head)])]];
-    for(const h of sections){
-      const own=packing.map(g=>g.items.filter(i=>i.heading===h)),n=Math.max(...own.map(l=>l.length));
-      for(let k=0;k<n;k++)lines.push([text(k?'':h,side),...own.flatMap(l=>[text(l[k]?.label),text(l[k]?.checked?'✓':'')])]);
-    }
-    sheets.push(sheet(2,'Packing list',[130,...packing.flatMap(()=>[170,34])],lines,3));
-  }
-  return {properties:{title:data.title+' · from the site, '+made},sheets};
-}
 // Every export goes into one folder the site made. It is found by its mark, so it can be renamed or moved anywhere in Drive.
-async function exportFile(token,book,signal){
+async function exportFile(token,{book,share,properties},signal){
   const ask=async(url,method='GET',body)=>{
     const answer=await fetch(url,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal});
     if(!answer.ok)throw Object.assign(new Error(),{status:answer.status});
     return answer.json();
   };
   const files='https://www.googleapis.com/drive/v3/files',mark={travel:'exports'};
-  const {spreadsheetId:id,spreadsheetUrl:url}=await ask('https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId,spreadsheetUrl','POST',book);
-  if(!/^[\w-]+$/.test(id)||!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(url))throw Error();
+  const {spreadsheetId:id}=await ask('https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId','POST',book);
+  if(!/^[\w-]{20,100}$/.test(id))throw Error();
   try{
     const found=await ask(files+'?'+new URLSearchParams({q:"appProperties has { key='travel' and value='exports' } and mimeType='application/vnd.google-apps.folder' and trashed=false",orderBy:'createdTime',pageSize:'1',fields:'files(id)'}));
     const folder=found.files?.[0]?.id||(await ask(files+'?fields=id','POST',{name:'Trip exports',mimeType:'application/vnd.google-apps.folder',appProperties:mark})).id;
     await ask(files+'/'+id+'?'+new URLSearchParams({addParents:folder,removeParents:'root',fields:'id'}),'PATCH',{});
-    return {url,filed:true};
   }catch(error){
     // The sheet exists. Never make a second one because it could not be filed.
     if(signal.aborted)throw error;
-    return {url,filed:false};
   }
+  // The site's own account may write to this one sheet, and the sheet says which trip it belongs to.
+  await ask(files+'/'+id+'?fields=id','PATCH',{properties});
+  await ask(files+'/'+id+'/permissions?'+new URLSearchParams({sendNotificationEmail:'false',fields:'id'}),'POST',{type:'user',role:'writer',emailAddress:share});
+  return id;
 }
-function exportTool(data){
-  let busy=null;
+function exportTool(){
+  const slug=tripHere();let busy=null,first=null;
   const said=attr(el('span','export-said'),{role:'status'});
   const go=attr(button('',icon('workbook'),async()=>{
     if(busy)return;
-    const {signal}=guideLife,source=activeReview?.source;
-    if(!source)return;
-    busy=true;said.textContent='Making a Google Sheet…';wrap.classList.add('open');
+    const {signal}=guideLife;
+    busy=true;said.textContent='Updating the Google Sheet…';wrap.classList.add('open');
     try{
-      const token=await exportGrant(signal),packing=data.packing?(await accessRequest('ri/packing',{scope:requested},signal)).groups:null;
-      const {url,filed}=await exportFile(token,exportBook(source,data,packing),signal);
-      said.replaceChildren(filed?'Saved in “Trip exports” in Drive. ':'Saved in My Drive. ',link('Open it ↗',url));
+      // Google's window must open right after a tap. If the browser held it back, the next tap opens it at once.
+      let answer=first||await accessRequest('ri/export',{slug},signal);const made=!answer.url;
+      if(made){
+        said.textContent='Making a Google Sheet…';first=answer;
+        const token=await exportGrant(signal);first=null;
+        answer=await accessRequest('ri/export',{slug,made:await exportFile(token,answer,signal)},signal);
+      }
+      if(!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+/.test(answer.url))throw Error();
+      said.replaceChildren(made?'Saved in “Trip exports” in Drive. ':'Up to date. ',link('Open it ↗',answer.url));
     }catch(error){
       if(signal.aborted)return;
-      said.textContent=error.status===422?'Google permission is needed to make the sheet. Try again.':'Couldn’t make the sheet. Try again.';
+      if([401,403].includes(error.status))invalidate();
+      said.textContent=error.status===422?'Google permission is needed to make the sheet. Try again.':'Couldn’t save the sheet. Try again.';
     }
     busy=null;
-  }),{title:'Export to a new Google Sheet','aria-label':'Export to a new Google Sheet'});
+  }),{title:'Export to Google Sheets','aria-label':'Export to Google Sheets'});
   go.addEventListener('pointerenter',()=>googleLibrary(guideLife.signal).catch(()=>{}));
   const wrap=el('span','export-tool',go,said);
   document.addEventListener('pointerdown',e=>{if(!busy&&!wrap.contains(e.target)){wrap.classList.remove('open');said.replaceChildren()}},{signal:guideLife.signal});
@@ -2782,22 +2761,22 @@ function exportTool(data){
 // Every trip, one click away: a wide window in place of the link back to the list.
 // Start a trip by hand: name, places, days, people and type. It opens at once, ready for plans and bookings.
 function newTrip(family,types) {
-  const {signal}=guideLife,today=new Intl.DateTimeFormat('sv-SE').format(new Date()),said=attr(el('p','edit-said'),{role:'alert'});
+  const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'alert'});
   const input=(type,rest)=>attr(el('input'),{type,autocomplete:'off',...rest});
-  const name=input('text',{maxlength:80,required:'',placeholder:'Japan in Spring'}),first=input('date',{min:today,required:''}),last=input('date',{min:today,required:''});
+  const name=input('text',{maxlength:80,required:'',placeholder:'Japan in Spring'}),first=input('date',{required:''}),last=input('date',{required:''});
   const about=input('text',{maxlength:200,placeholder:'Optional. One line about the trip'});
   const kind=el('select');kind.append(new Option('Not set',''),...types.map(t=>new Option(t.name,t.key)));
   const stops=el('div','new-stops'),others=input('text',{maxlength:200,placeholder:'Separate names with commas'});
   function stop(start){
-    const place=input('text',{maxlength:80,required:'',placeholder:start?'Kyoto, Japan':'Next place','aria-label':start?'Place':'Next place'}),from=start?null:input('date',{'aria-label':'First day there',required:'',min:first.value||today,max:last.value||''});
+    const place=input('text',{maxlength:80,required:'',placeholder:start?'Kyoto, Japan':'Next place','aria-label':start?'Place':'Next place'}),from=start?null:input('date',{'aria-label':'First day there',required:'',min:first.value,max:last.value});
     const row=el('div','new-stop',place,from?el('span','','from'):null,from,from?attr(button('pack-off','×',()=>{row.remove();again.focus()}),{'aria-label':'Remove this place',title:'Remove'}):null);
     row.read=()=>({place:place.value.trim().replace(/\s+/g,' '),from:from?from.value:first.value});
-    row.limit=()=>{if(from){from.min=first.value||today;from.max=last.value||''}};
+    row.limit=()=>{if(from){from.min=first.value;from.max=last.value}};
     stops.append(row);return place;
   }
   stop(true);
   const again=button('text-link','+ Another place',()=>stop(false).focus());
-  const limits=()=>{last.min=first.value||today;if(last.value&&last.value<first.value)last.value=first.value;for(const r of stops.children)r.limit()};
+  const limits=()=>{last.min=first.value;if(last.value&&last.value<first.value)last.value=first.value;for(const r of stops.children)r.limit()};
   first.addEventListener('change',limits);last.addEventListener('change',limits);
   const people=el('div','new-people',family.map(n=>{const c=attr(el('input'),{type:'checkbox',value:n});c.checked=true;return el('label','',c,n)}));
   const go=attr(button('plan-save','Create trip',()=>{}),{type:'submit'});
