@@ -1655,17 +1655,17 @@ function sharing(scope,day='',story=false) {
   if(!account?.manager || document.querySelector('.access-share'))return;
   const all=scope==='*';
   const destination=all?siteTitle:document.querySelector('header.hero h1')?.textContent||'This trip';
-  const header=attr(el('h2','',all?'Share all trips':story?'Email this story':'Share this trip'),{id:'access-title'});
+  const header=attr(el('h2','',all?'Share all trips':story?'Email this memory':'Share this trip'),{id:'access-title'});
   const dialog=attr(el('dialog','access-share'),{'aria-labelledby':'access-title'});
   const close=crossButton('','Close',()=>dialog.close());
   const choice=el('p','access-destination',destination);
   const date=day && document.querySelector('time[datetime="'+day+'"]')?.textContent;
   const label=date || (day && day.replace(/^([a-z])([a-z]+)([0-9]+)$/,(_,a,b,d)=>a.toUpperCase()+b+' '+d));
-  const description=all?'':story?'Sends a picture and a few lines, with a link to the story: its photos, captions and routes. The itinerary, bookings and packing stay private.':day?'The link opens '+label+' and gives access to the entire trip. Booking codes stay private.':
+  const description=all?'':story?'Sends a picture and a few lines, with a link to the memory: its photos, captions and routes. The itinerary, bookings and packing stay private.':day?'The link opens '+label+' and gives access to the entire trip. Booking codes stay private.':
     'Includes the whole trip and its packing list. Booking codes stay private.';
   const email=attr(el('input'),{type:'email',autocomplete:'off',required:'',maxlength:254,
     placeholder:'Google account email','aria-label':'Google account email'});
-  const send=attr(el('button','access-send',story?'Send story':'Send invite'),{type:'submit'});
+  const send=attr(el('button','access-send',story?'Send memory':'Send invite'),{type:'submit'});
   const form=el('form','invite-form',email,send);
   const through=all?null:story?attr(el('select','access-date'),{required:'','aria-label':'Open for'}):attr(el('input','access-date'),{type:'date',required:'','aria-label':'Access through'});
   const duration=all?el('p','access-ongoing','Access continues until you remove it.'):
@@ -1741,7 +1741,7 @@ function sharing(scope,day='',story=false) {
         await run('revoke',mail);
       }),{'aria-label':'Remove '+mail+' from '+(all?'all trips':'this trip')});
       const labels=[];
-      if(direct)labels.push(grantLabel(all?'All trips':story?'This story':'This trip',direct));
+      if(direct)labels.push(grantLabel(all?'All trips':story?'This memory':'This trip',direct));
       if(inherited)labels.push(grantLabel('Via all trips',inherited));
       const row=person(mail,labels,direct?remove:null);
       if(direct?.expired) {
@@ -1776,13 +1776,13 @@ function sharing(scope,day='',story=false) {
         email.value='';
         if(through)through.value=through.defaultValue;
       }
-      status.textContent=action==='invite'?(story?'Story':'Invitation')+' sent to '+mail+'.':'Access updated for '+mail+'.';
+      status.textContent=action==='invite'?(story?'Memory':'Invitation')+' sent to '+mail+'.':'Access updated for '+mail+'.';
       try { await sync() }
       catch { status.textContent+=' Reopen sharing to refresh the list.' }
     } catch(e) {
       if(e.status===401 || e.status===403) return invalidate();
       if(e.reason==='invalid_date') {
-        status.textContent=story?'A story can stay open for up to 8 weeks.':'Choose today or a later date in Pacific time.';
+        status.textContent=story?'A memory can stay open for up to 8 weeks.':'Choose today or a later date in Pacific time.';
         return;
       }
       if(e.status===409 && e.reason==='sharing_changed') {
@@ -2690,12 +2690,25 @@ function routeStreets(r,wide=false) {
   const watch=new IntersectionObserver(seen=>{
     if(!seen.some(e=>e.isIntersecting))return;
     watch.disconnect();
+    if(wide){near=true;if(area)cover(...area);return}
     for(let j=Math.max(0,Math.floor(row(0)));j<Math.min(n,row(140));j++)for(let i=Math.floor(column(0));i<column(260);i++){
       // A hair wider than its place, so no seam shows between two pictures.
       node.append(svgNode('image',{href:'https://tile.openstreetmap.org/'+zoom+'/'+((i%n+n)%n)+'/'+j+'.png',x:left(i),y:top(j),width:left(i+1)-left(i)+.3,height:top(j+1)-top(j)+.3,preserveAspectRatio:'none'}));
     }
   },{rootMargin:'200px'});
-  return {node,watch};
+  // Across the page: as much of the map as the page shows, drawn once it is near.
+  let near=false,area=null,drawn='';
+  const cover=(x,y,w,h,px)=>{
+    area=[x,y,w,h,px];if(!near)return;
+    const zoom=Math.max(1,Math.min(19,Math.ceil(Math.log2(360*cos*scale*px/300)))),n=2**zoom,at=x=>(lon+(x-130)/(cos*scale)+180)/360*n;
+    const down=y=>{const a=(lat-(y-70)/scale)*Math.PI/180;return (1-Math.asinh(Math.tan(a))/Math.PI)/2*n},left=i=>130+(i/n*360-180-lon)*cos*scale,top=j=>70-(Math.atan(Math.sinh(Math.PI*(1-2*j/n)))*180/Math.PI-lat)*scale;
+    const [a,b,c,d]=[Math.floor(at(x)),Math.ceil(at(x+w)),Math.max(0,Math.floor(down(y))),Math.min(n,Math.ceil(down(y+h)))],key=[zoom,a,b,c,d].join();
+    if(key===drawn||(b-a)*(d-c)>90)return;
+    drawn=key;const tiles=[];
+    for(let j=c;j<d;j++)for(let i=a;i<b;i++)tiles.push(svgNode('image',{href:'https://tile.openstreetmap.org/'+zoom+'/'+((i%n+n)%n)+'/'+j+'.png',x:left(i),y:top(j),width:left(i+1)-left(i)+.5/px,height:top(j+1)-top(j)+.5/px,preserveAspectRatio:'none'}));
+    node.replaceChildren(...tiles);
+  };
+  return {node,watch,cover};
 }
 // An emailed route can be taken off the trip. The first tap asks.
 function routeDrop(r) {
@@ -2727,6 +2740,7 @@ function routeCard(r,plan,wide=false) {
   range.addEventListener('input',draw);
   draw();
   const stat=(value,name)=>el('div','',el('strong','',value),el('small','',name));
+  if(wide)return routeStage(r,{stat,feet,line,pin,hair,reading,range});
   const north=svgNode('text',{x:243,y:17,'text-anchor':'middle'},'N');
   const streets=r.box?routeStreets(r,wide):null,course=line(0,1);
   const map=svgNode('svg',{viewBox:'0 0 260 140',role:'img','aria-label':'Recorded route, north up, '+r.title},
@@ -2747,6 +2761,28 @@ function routeCard(r,plan,wide=false) {
         el('tbody','',r.splits.map(([miles,seconds,rise],i)=>el('tr','',el('td','',miles>.98&&miles<1.03?String(i+1):i+' + '+miles.toFixed(2)),
           el('td','',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')),el('td','',(rise>0?'+':'')+feet(rise))))))):null,
     plan?el('details','route-splits',el('summary','','Original plan'),plan):null,r.own&&!wide&&account?.manager?routeDrop(r):null);
+}
+// The route as a memory: the map across the whole page, its elevation along the bottom edge. Sliding over the elevation traces the way.
+function routeStage(r,{stat,feet,line,pin,hair,reading,range}) {
+  const last=r.samples.at(-1),streets=r.box?routeStreets(r,true):null,course=line(0,1),north=svgNode('text',{'text-anchor':'middle'},'N'),end=svgNode('circle',{class:'trace-end'});
+  const map=svgNode('svg',{role:'img','aria-label':'Recorded route, north up, '+r.title},...(streets?[streets.node]:[]),svgNode('path',{class:'trace-edge',d:course}),svgNode('path',{class:'trace-line',d:course}),end,pin,north);
+  const rise=el('div','trace-rise',el('div','route-edge',el('small','','Elevation'),reading),
+    el('div','trace-slide',svgNode('svg',{viewBox:'0 0 300 96',preserveAspectRatio:'none',role:'img','aria-label':'Elevation by distance'},svgNode('path',{class:'trace-fill',d:line(2,3)+' L300,96 H0 Z'}),svgNode('path',{class:'trace-line',d:line(2,3)}),hair),range),
+    el('div','route-edge',el('small','','0 mi'),el('small','','Slide to trace the route'),el('small','',r.miles.toFixed(2)+' mi')));
+  const stage=el('div','trace-stage'+(streets?' on-streets':''),map,rise);
+  // The way fills the space above its elevation, whatever the shape of the screen. Lines and pins keep their size.
+  const fit=()=>{
+    const w=stage.clientWidth,h=stage.clientHeight,low=rise.offsetHeight;if(!w||!h)return;
+    const px=Math.min((w-20)/260,(h-low-30)/140),x=130-w/px/2,y=70-(h-low)/px/2;
+    attr(map,{viewBox:[x,y,w/px,h/px].join(' ')});attr(pin,{r:8/px});attr(end,{cx:last[0],cy:last[1],r:5/px});attr(north,{x:x+(w-26)/px,y:y+34/px,'font-size':17/px});
+    streets?.cover(x,y,w/px,h/px,px);
+  };
+  const size=new ResizeObserver(fit);size.observe(stage);streets?.watch.observe(map);
+  guideLife.signal.addEventListener('abort',()=>{size.disconnect();streets?.watch.disconnect()},{once:true});
+  return el('section','route-card route-wide',
+    el('header','',el('div','',el('h3','',r.title),el('p','route-when',r.start+'–'+r.end+' · '+(sportNames[r.sport]||r.sport))),
+      el('div','route-stats',stat(r.miles.toFixed(2)+' mi','Distance'),stat(feet(r.climb),'Climbed'),stat(movingTime(r.moving),'Moving'))),
+    stage,el('small','route-credit',r.own?'GPS track':'GPS track · Strava',...(streets?[' · ',link('© OpenStreetMap','https://www.openstreetmap.org/copyright')]:[])));
 }
 // A past day on one map: its photos where they were taken, and the way that was recorded. The line comes from the route's own drawing.
 function routeLine(r) {
@@ -2957,6 +2993,8 @@ function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},ope
     if(!frame||e.origin!==location.origin||e.source!==frame.contentWindow||typeof e.data?.desk!=='string')return;
     if(e.data.desk==='ready')side.querySelector('.booking-wait')?.remove();
     if(e.data.desk==='changed')changed=true;
+    // What waits is counted again after every decision.
+    if(e.data.desk==='waiting'&&Number.isInteger(e.data.n)){const left=host.querySelector('.booking-review');if(left){left.hidden=!e.data.n;left.firstChild.textContent=e.data.n}}
     if(e.data.desk==='close')host.close();
     if(e.data.desk==='plan'){edit=e.data.id;host.close()}
     if(e.data.desk==='change'){
@@ -3826,11 +3864,11 @@ function storyProse(day) {
   for(const e of told){const slot=dayPart(e,day.date)[0];by.set(slot,[...(by.get(slot)||[]),e])}
   const said=[];
   for(const [slot,list] of [...by].sort((a,b)=>planParts.indexOf(a[0])-planParts.indexOf(b[0]))){
-    const name=partName(slot),lead=activeReview.source.parts||name==='Anytime'?name==='Anytime'?'':name:'In the '+name.toLowerCase();
-    said.push([lead?lead+', ':'',...storyList(list.map(storyPlace)),'. ']);
+    const name=partName(slot),lead=name==='Anytime'?said.length?'Also ':'':(activeReview.source.parts?name:'In the '+name.toLowerCase())+', ';
+    said.push([lead?el('span','story-when',lead):'',...storyList(list.map(storyPlace)),'. ']);
   }
   const night=day.nights.filter(e=>e.date===day.date&&!/^check out\b/i.test(e.name));
-  if(night.length)said.push(['The night at ',...storyList(night.map(storyPlace)),'.']);
+  if(night.length)said.push([el('span','story-when','The night at '),...storyList(night.map(storyPlace)),'.']);
   return said.length?el('p','',said.flat()):null;
 }
 function storyFigure(number,photos,p,cls='') {
@@ -3841,7 +3879,7 @@ function storyFigure(number,photos,p,cls='') {
   return node;
 }
 function storyView(data,record) {
-  const number=record.number,days=agendaView(data,data.agenda).days,root=attr(el('article','story'),{'aria-label':'The story of '+data.title});
+  const number=record.number,now=new Date().toLocaleDateString('en-CA'),days=agendaView(data,data.agenda).days.filter(d=>d.date<=now),root=attr(el('article','story'),{'aria-label':'Memory of '+data.title});
   const miles=record.routes.reduce((n,r)=>n+r.miles,0),facts=[data.dates.split(' · ').at(-1),record.photos.length?photoCount(record.photos):'',miles?Math.round(miles).toLocaleString('en-US')+' miles recorded':''].filter(Boolean);
   // A count of flights and meals is no opening line. Words somebody wrote are.
   root.append(el('header','story-top',data.intro&&!/\b(?:flights?|meals?|activit(?:y|ies))\b/i.test(data.intro)?el('p','story-dek',data.intro):null,el('p','story-facts',facts.join(' · '))));
@@ -3853,7 +3891,7 @@ function storyView(data,record) {
     // The picture that fills the page is the one the family said most about.
     const chosen=storyPick(photos),key=photos.length>2?[...chosen].filter(p=>!p.play).sort((a,b)=>(b.caption||'').length-(a.caption||'').length)[0]:null;
     const same=day.title===title;title=day.title;
-    const chapter=attr(el('section','story-day',el('header','',el('p','story-date',new Date(day.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})),same?null:el('h2','',day.title))),{'data-date':day.date,id:'story-'+day.date});
+    const chapter=attr(el('section','story-day',el('header','',attr(el('time','story-date',...[['weekday','long'],['day','numeric'],['month','long']].map(([k,v])=>el('span','story-'+(k==='day'?'number':k),new Date(day.date+'T12:00:00').toLocaleDateString('en-US',{[k]:v})))),{datetime:day.date}),same?null:el('h2','',day.title))),{'data-date':day.date,id:'story-'+day.date});
     if(rides.length)chapter.append(el('p','story-ride',rides.map(e=>el('span','',e.name))));
     // The large first letter belongs to the first paragraph long enough to hold it.
     const text=node=>{if(!opened&&/^\p{L}/u.test(node.textContent)&&node.textContent.length>130){opened=true;node.classList.add('story-open')}chapter.append(node)};
@@ -3885,15 +3923,18 @@ function storyTool(data,record) {
     const on=!document.body.classList.contains('story-on');
     // A guest's story comes without the day cards, which are their own page.
     if(!account.manager&&!on)return location.assign(new URL('days',base));
-    history.pushState(null,'',new URL(on?'story':'days',base));draw();scrollTo({top:0,behavior:'instant'});
+    history.pushState(null,'',new URL(on?'memory':'days',base));draw();scrollTo({top:0,behavior:'instant'});
   }),{'data-action':'story'});
   const draw=()=>{
-    const key=location.pathname.slice(base.pathname.length).replace(/\/$/,''),on=!!data.told||!location.hash&&(key==='story'||!key&&data.previous);
+    const key=location.pathname.slice(base.pathname.length).replace(/\/$/,''),on=!!data.told||!location.hash&&(/^(?:memory|story)$/.test(key)||!key&&data.previous);
     if(on&&!story){story=storyView(data,record);itinerary.before(story)}
     document.body.classList.toggle('story-on',on);if(story)show(story,on);
-    word.textContent=on?'Days':'Story';glyph.replaceChildren(icon(on?'plan':'story'));storyWait(false);dispatchEvent(new Event('scroll'));
+    word.textContent=on?'Days':'Memory';glyph.replaceChildren(icon(on?'plan':'story'));storyWait(false);
+    // A day still to come, or with nothing to tell, has no place in the memory.
+    for(const day of document.querySelectorAll('.date-day'))day.disabled=on&&!document.getElementById('story-'+day.dataset.date);
+    dispatchEvent(new Event('scroll'));
   };
-  nav.querySelector('.toolbar').prepend(...(data.told?[]:[tool]),...(account.manager?[attr(button('story-mail',[icon('mail'),'Email'],()=>sharing(requested,'',true)),{'data-action':'story-mail','aria-label':'Email this story'})]:[]));
+  nav.querySelector('.toolbar').prepend(...(data.told?[]:[tool]),...(account.manager?[attr(button('story-mail',[icon('mail'),'Email'],()=>sharing(requested,'',true)),{'data-action':'story-mail','aria-label':'Email this memory'})]:[]));
   listenInGuide(window,'popstate',draw);
   signal.addEventListener('abort',()=>document.body.classList.remove('story-on','story-wait'),{once:true});
   draw();
@@ -5018,7 +5059,7 @@ function allTripsPage(main,trips,signal) {
 async function askPage(scope,signal) {
   let page;
   // A story sent to a guest opens by itself. Someone who has the trip too reads the story at its own address.
-  const told=!account.manager&&(account.stories||[]).includes(scope)&&(!account.trips.includes(scope)||/\/story\/?$/.test(location.pathname));
+  const told=!account.manager&&(account.stories||[]).includes(scope)&&(!account.trips.includes(scope)||/\/(?:memory|story)\/?$/.test(location.pathname));
   if(told)page=await accessRequest('story',{scope},signal);
   else if(!account.manager)page=await accessRequest('model',{scope},signal);
   else if(scope==='*')page={kind:'home',...await accessRequest('ri/trips',{},signal)};
