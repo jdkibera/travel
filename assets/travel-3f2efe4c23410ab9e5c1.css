@@ -1312,7 +1312,10 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-closed{font:600 12px/1.4 var(--ui);color:#a4391f}
 .plan-label .plan-closed{display:block}
 .plan-due{display:block;font:600 12px/1.4 system-ui,sans-serif;color:#7a4d08}
-.edit-form .edit-book{display:flex;align-items:center;gap:8px}.edit-form .edit-book input{width:18px;height:18px;min-height:0;margin:0;accent-color:#7a4d08}
+/* Where a plan stands: each choice in the colour of its badge. */
+.edit-status{display:grid;gap:4px}.edit-status>span{font:500 13px/1.4 system-ui,sans-serif;color:var(--muted)}
+.edit-status .is-planned[aria-pressed=true]{background:#e2edf8;color:#215388}.edit-status .is-pending[aria-pressed=true]{background:#fbecc9;color:#7a4d08}.edit-status .is-booked[aria-pressed=true]{background:#e0f1e9;color:#12573f}
+.edit-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.edit-more[hidden]{display:none}.edit-more label:first-child{grid-column:1/-1}
 .plan-facts{font:500 12.5px/1.45 var(--ui);color:#7a5a2c}
 .plan-window .plan-look{font:500 12.5px var(--ui);min-height:0;padding:2px 0;color:var(--sea);white-space:nowrap}
 .plan-again:disabled{opacity:.7;cursor:default}
@@ -1958,3 +1961,43 @@ main:has(.date-row.has-sky){--strip:57px}
 @media screen and (max-width:767px){.day-flow .flow-stay .day-lines>strong{padding-left:0}}
 .panel .listcol .route-card .event-detail{padding:5px 0}
 .panel .listcol .route-card .event-detail>.event-when{min-width:0;margin-left:0}
+button.day-marker.day-add .glyph{margin:0;width:15px;height:15px}
+/* Story: a past trip as an article. Serif to read, sans for captions and facts. */
+.story-on main>:is(.journey,.itinerary,.resources,.book-summary,.review-summary),.story-on .filters>:is(.tab-strip,.trip-actions),.story-wait main>:is(.journey,.itinerary,.resources){display:none!important}
+.story-wait main{min-height:100vh}
+.story-icon{display:inline-flex}
+.story{--read:680px;--wide:1060px;padding:54px 0 90px;font:400 20px/1.62 "Source Serif 4",Georgia,serif;color:#2b3137}.story-on{overflow-x:clip}
+.story>*,.story-day>*{width:min(var(--read),calc(100% - 40px));margin-inline:auto}
+.story>.story-day{width:100%}
+.story-top{text-align:center;margin-bottom:26px}
+.story-dek{font:italic 400 25px/1.42 "Source Serif 4",Georgia,serif;color:var(--ink);text-wrap:balance}
+.story-facts,.story-date,.story-ride{font:500 12.5px/1.5 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#6a747b}
+.story-facts{margin-top:16px}
+.story-day{padding-top:58px;scroll-margin-top:110px}
+.story-day>header{text-align:center;margin-bottom:24px}.story-date{color:var(--clay)}
+.story-day h2{margin-top:7px;font:550 clamp(32px,5vw,46px)/1.08 var(--display);text-wrap:balance}
+.story-ride{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 22px;margin:-8px auto 24px;text-transform:none;letter-spacing:0;font-size:14px}
+.story-day>p:not([class]),.story-said,.story-open{margin-block:0 26px;text-wrap:pretty;white-space:pre-line}
+.story a{color:inherit;text-decoration:none;font-weight:600}.story a:hover{color:var(--sea)}
+.story-open::first-letter{float:left;font:600 92px/.74 var(--display);color:var(--ink);padding:9px 11px 0 0}
+.story figure{margin-bottom:30px}.story .photo-open{display:block;width:100%;min-height:0;border-radius:0}
+.story .photo-open img,.story figure video{display:block;width:100%;height:auto;min-height:120px;max-height:none;aspect-ratio:auto;object-fit:cover;border-radius:0;background:var(--wash)}
+.story figcaption{margin-top:9px;font:400 14px/1.45 system-ui,sans-serif;color:#6a747b;white-space:pre-line}
+.story-day>.story-full{width:100vw;margin:36px calc(50% - 50vw)}.story-full .photo-open img{max-height:94vh}.story-full figcaption{width:min(var(--read),calc(100% - 40px));margin-inline:auto}
+.story-day>.story-full.tall{width:min(var(--read),calc(100% - 40px));margin-inline:auto}.story-full.tall .photo-open img{max-height:none}
+.story-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}.story-day>.story-pair{width:min(var(--wide),calc(100% - 40px))}
+.story-pair:has(>figure:only-child){grid-template-columns:1fr}.story-day>.story-pair:has(>figure:only-child){width:min(var(--read),calc(100% - 40px))}
+.story-day>.route-card{width:min(var(--wide),calc(100% - 40px));margin-block:34px;padding:0;background:none;border:0;border-radius:0}
+.story .trace{padding:0;grid-template-columns:1.25fr 1fr;gap:32px;border-radius:0}.story .route-splits{display:none}
+.story .route-card small,.story .route-card output,.story .route-card a{font-weight:400}
+.story-all{text-align:center;font:500 14px/1.5 system-ui,sans-serif}
+@media(max-width:700px){
+  .story{font-size:18.5px;padding-top:34px}.story-dek{font-size:21px}.story-day{padding-top:44px}.story-pair{gap:8px}
+  .story-open::first-letter{font-size:78px}.story .trace{grid-template-columns:minmax(0,1fr);gap:14px}.story .photo-open img{min-height:80px}
+}
+@media print{.story-on .story{padding:0}.story .photo-open img{max-height:60vh}}
+.story .photo-open{aspect-ratio:auto;background:var(--wash)}.story-pair .photo-open img{aspect-ratio:4/3}.story-pair:has(.tall) .photo-open img{aspect-ratio:4/5}
+.story-pair:has(>figure:only-child) .photo-open img{aspect-ratio:auto}
+.story-on main>.date-strip{box-shadow:0 0 0 100vmax #fff;clip-path:inset(0 -100vmax);border-bottom-color:#fff;margin-bottom:0}
+@media(max-width:1023px){.story-on main:has(.date-strip){--nav:44px}}
+.story figure:not(.seen) .photo-open img{aspect-ratio:4/3}
