@@ -588,7 +588,7 @@ function eventBrief(e,iso) {
 }
 function eventDetail(e,iso,tag='li') {
   const ending=e.end && (e.date===iso || e.endDate===iso);
-  const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end,e.endZone!==e.zone?e.endZone:''].filter(Boolean).join(' · '):'';
+  const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end].filter(Boolean).join(' · '):'';
   const notes=[saidOnce(e.name,e.description||''),e.notes].filter(Boolean);
   return withBooking(attr(el(tag,'event-detail',
     el('div','event-when',eventBadge(e),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?endWord(e)+time:time].filter(Boolean).join(' – '))),
@@ -1325,7 +1325,7 @@ function guidePage(source) {
   const toolbar=attr(el('div','toolbar',actions([
     ['map',show(button('',[icon('plan'),'Plan'],e=>overlay.open('map',e.currentTarget)),data.places.length||planKept())],
     ['stays',show(button('','Stays & Meals',e=>overlay.open('stays',e.currentTarget)),data.places.some(e=>e.type==='Lodging'||e.type==='Activity'&&/^(eat|meal)$/i.test(e.kind)))],
-    ...(data.packing?[['packing',packing]]:[])
+    ...(data.packing?[['packing',packing]]:account.manager&&planOn()?[['packing',button('',[icon('packing'),'Packing'],e=>startPacking(e.currentTarget,()=>navigate(new URL(packing.href),false)))]]:[])
   ])),{role:'group','aria-label':'Guide sections'});
   const nav=attr(el('nav','filters',toolbar,strip,el('div','trip-actions',show(data.dates?peek('count-when',button('count-open',count,()=>{}),el('span','',data.dates)):count,days.length),days.length?orderTool(rows):null,tripTools)),
     {'aria-label':'Guide sections, itinerary filters and trip tools'});
@@ -2045,11 +2045,31 @@ function bookSummary(bookings){
     null),{'aria-label':'Trip bookings'});
   document.querySelector('#main .filters')?.after(box);
 }
+// A coming trip without a list gets one from another trip, with nothing ticked.
+function startPacking(opener,done){
+  const {signal}=guideLife,scope=activeReview.source.scope,from=attr(el('select'),{disabled:''}),said=attr(el('p','edit-said'),{role:'status'}),go=attr(button('plan-save','Start',()=>{}),{type:'submit',disabled:''});
+  const form=el('form','edit-form',el('label','','Copy from',from),el('p','pack-from','Everyone going gets their part, with nothing ticked. Change anything after.'),el('div','edit-go',said,go));
+  const panel=attr(el('dialog','plan-edit',el('header','',attr(el('h2','','Start a packing list'),{id:'pack-from-heading'}),crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'pack-from-heading'});
+  const failed=error=>{if(signal.aborted)return;if([401,403].includes(error.status))return invalidate();go.disabled=!from.options.length;said.textContent=error.said||(error.status===409?'This trip has a list now. Reload the page.':'That didn’t work. Try again.')};
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(go.disabled)return;
+    go.disabled=true;said.textContent='Making the list…';
+    try{await accessRequest('ri/packing',{scope,from:from.value},signal);if(signal.aborted)return;panel.close();history.pushState(null,'',new URL('packing',location.origin+'/travel/'+requested+'/').href);done()}catch(error){failed(error)}
+  });
+  signal.addEventListener('abort',()=>panel.remove(),{once:true});
+  panel.addEventListener('close',()=>{panel.remove();if(opener.isConnected)opener.focus({preventScroll:true})});
+  document.body.append(panel);panel.showModal();
+  accessRequest('ri/packing',{scope,start:true},signal).then(({lists})=>{
+    from.append(...lists.map(l=>new Option(l.name,l.key)));
+    if(lists.length)from.disabled=go.disabled=false;else said.textContent='No other trip has a list to copy.';
+  }).catch(failed);
+}
 // One packing list per trip, kept on the server. Every tick and every change is saved for the whole family.
 // A guest has the list too, with ticks of their own that stay in the browser.
 let packingFresh=null;
 function packingList(data,dismiss) {
-  const pack=data.packing,scope=requested,mine=!!account.manager,{signal}=guideLife;
+  const pack=data.packing,scope=data.scope,mine=!!account.manager,{signal}=guideLife;
   const progress=attr(el('span','pack-total'),{'aria-live':'polite'}),note=attr(el('p','pack-note'),{role:'status'});
   const filter=attr(el('select','pack-filter'),{'aria-label':'Show packing list for'}),grid=el('div','pack-grid');
   const waiting=new Map(),rest=mine?'':'Your ticks stay in this browser.';
@@ -2188,22 +2208,28 @@ function renameTool(key,source,signal) {
   function edit(){
     const name=attr(el('input'),{maxlength:80,'aria-label':'Trip name',autocomplete:'off',enterkeyhint:'done'}),go=attr(button('name-save','Save',()=>{}),{type:'submit'}),said=attr(el('span','name-said'),{role:'alert'});
     name.value=source.title;
-    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),said,remover());
+    // A coming trip can also get a new first and last day.
+    const was=[source.days[0]?.date||'',source.days.at(-1)?.date||''],dates=was.map((v,i)=>{const n=attr(el('input'),{type:'date','aria-label':i?'Last day':'First day'});n.value=v;return n}),span=planOn()?el('div','name-dates',dates[0],el('span','','to'),dates[1]):null;
+    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),span,said,remover());
     form.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
     form.addEventListener('submit',async e=>{
       e.preventDefault();
       const value=name.value.trim().replace(/\s+/g,' ');
       if(go.disabled)return;
-      if(value===source.title||!/\p{L}/u.test(value))return value===source.title?close():name.focus();
+      const now=dates.map(n=>n.value),moved=!!span&&now.join()!==was.join();
+      if(!/\p{L}/u.test(value))return name.focus();
+      if(value===source.title&&!moved)return close();
       go.disabled=true;said.textContent='';
       try{
-        await accessRequest('ri/rename',{key,name:value,before:source.named||''},signal);
+        if(moved)await accessRequest('ri/dates',{key,start:now[0],end:now[1],before:was},signal);
+        if(moved){was.splice(0,2,...now);menuTrips=null}
+        if(value!==source.title)await accessRequest('ri/rename',{key,name:value,before:source.named||''},signal);
         if(signal.aborted)return;
         menuTrips=null;navigate(new URL(location.pathname,location.origin),false);
       }catch(error){
         if(signal.aborted)return;
         if([401,403].includes(error.status))return invalidate();
-        go.disabled=false;said.textContent=error.status===409?'It changed elsewhere. Reload the trip.':'Couldn’t save. Try again.';
+        go.disabled=false;said.textContent=error.said||(error.status===409?'It changed elsewhere. Reload the trip.':'Couldn’t save. Try again.');
       }
     });
     title.hidden=true;title.after(form);name.focus();name.select();
