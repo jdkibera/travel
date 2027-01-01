@@ -185,7 +185,7 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     return attr(button('',text,action),{'aria-label':label,title:label});
   }
   const minus=control('Zoom out','−',()=>zoomBy(-1));
-  const plus=control('Zoom in','+',()=>zoomBy(1));
+  const plus=control('Zoom in','+',closer);
   const fit=control(area?'Fit region':'Fit all places',area?'Fit region':'Fit all',()=>frame(locations));
   root.append(el('div','atlas-bar',legend,el('div','atlas-controls',minus,plus,fit)),
     el('div','atlas-frame',view,menu),
@@ -256,7 +256,7 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
   }
   const lines=paths.map(()=>document.createElementNS(ns,'polyline'));
   if(trace) trace.append(...lines);
-  let width,height,cx,cy,zoom,trigger,failed=false,delay,expiry;
+  let width,height,cx,cy,zoom,trigger,failed=false,delay,expiry,fitted=0,opened=false,biggest=null,spots=null;
   const world=()=>256*2**zoom;
   function frame(list) {
     let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
@@ -275,6 +275,8 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     const size=Math.min(Math.max(1,width-48)/(dx||1e-12),Math.max(1,height-48)/(dy||1e-12));
     const maxZoom=area?13:list===locations?16:19;
     zoom=clamp(Math.floor(Math.log2(size/256)),0,maxZoom);
+    if(list===locations)fitted=zoom;
+    opened=list!==locations;
     render();
   }
   function zoomBy(delta,x=width/2,y=height/2) {
@@ -283,6 +285,32 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     cx+=(x-width/2)*(1/size-1/world());
     cy+=(y-height/2)*(1/size-1/world());
     render();
+  }
+  // The first step in from the whole map opens every group. The largest one stays where it is on the screen.
+  function closer() {
+    if(!apart()&&biggest) zoomBy(1,biggest.x,biggest.y);
+    else zoomBy(1);
+  }
+  // Photos keep their stacks. Places stand alone as soon as the map is closer than the whole.
+  const apart=()=>(opened||zoom>fitted)&&locations.length<=150&&!locations.some(v=>v.p.face);
+  // Places too close to draw move just enough to be seen and tapped. Worked out once for each zoom, so panning never shuffles them.
+  function spread() {
+    if(spots?.zoom===zoom) return spots.at;
+    const gap=28,at=locations.map(v=>({x:v.x*world(),y:v.y*world()}));
+    for(let turn=0,moved=true;moved&&turn<80;turn++) {
+      moved=false;
+      for(let i=1;i<at.length;i++) for(let j=0;j<i;j++) {
+        const a=at[i],b=at[j];
+        let dx=a.x-b.x,dy=a.y-b.y,far=Math.hypot(dx,dy);
+        if(far>=gap-.5) continue;
+        if(far<.01) { dx=Math.cos(i*2.4);dy=Math.sin(i*2.4);far=1 }
+        const push=(gap-Math.min(far,Math.hypot(a.x-b.x,a.y-b.y)))/2/far;
+        a.x+=dx*push;a.y+=dy*push;b.x-=dx*push;b.y-=dy*push;
+        moved=true;
+      }
+    }
+    spots={zoom,at};
+    return at;
   }
   function dismiss(restore=false) {
     if(!trigger) return;
@@ -299,14 +327,14 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     pin.setAttribute('aria-expanded','true');
     menu.setAttribute('aria-label',items.length+' nearby places');
     const close=control('Close nearby places','×',()=>dismiss(true));
-    const closer=button('','Zoom here',()=>{
+    const into=button('','Zoom here',()=>{
       view.focus({preventScroll:true});
       frame(items);
     });
     const choices=items.map(({p})=>button('atlas-choice '+colors[p.status],[
       el('b','',String(p.index)),el('span','',p.name),el('small','',p.status)
     ],()=>{ dismiss(true); onSelect(p.index) }));
-    menu.replaceChildren(el('div','atlas-menu-head',el('strong','',items.length+' places'),closer,close),
+    menu.replaceChildren(el('div','atlas-menu-head',el('strong','',items.length+' places'),into,close),
       el('div','atlas-options',choices));
     menu.hidden=false;
     choices[0].focus({preventScroll:true});
@@ -337,13 +365,20 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
   function drawPins(left,top) {
     // Merge again after each centroid shift so even a chain of overlaps has
     // one reachable button per group. Keep the original order in the picker.
-    const groups=[];
-    for(const loc of locations) {
-      const x=loc.x*world()-left,y=loc.y*world()-top;
+    const groups=[],alone=apart(),at=alone?spread():null,r=alone?15:22,leads=[];
+    for(const [k,loc] of locations.entries()) {
+      const real=[loc.x*world()-left,loc.y*world()-top],x=at?at[k].x-left:real[0],y=at?at[k].y-top:real[1];
       if(x<0 || x>width || y<0 || y>height) continue;
-      const g={x:clamp(x,22,width-22),y:clamp(y,22,height-22),items:[loc]};
+      const g={x:clamp(x,r,width-r),y:clamp(y,r,height-r),items:[loc]};
       let i;
-      while((i=groups.findIndex(b=>Math.abs(b.x-g.x)<46 && Math.abs(b.y-g.y)<46))>=0) {
+      // A thin line leads from a moved pin to the place itself.
+      const away=Math.hypot(real[0]-g.x,real[1]-g.y);
+      if(alone&&away>12) {
+        const lead=el('i','atlas-lead');
+        Object.assign(lead.style,{left:g.x+'px',top:g.y+'px',width:away+'px',transform:'rotate('+Math.atan2(real[1]-g.y,real[0]-g.x)+'rad)'});
+        leads.push(lead);
+      }
+      while(!alone&&(i=groups.findIndex(b=>Math.abs(b.x-g.x)<46 && Math.abs(b.y-g.y)<46))>=0) {
         const [other]=groups.splice(i,1);
         const weight=other.items.length/(other.items.length+g.items.length);
         g.x+=(other.x-g.x)*weight;
@@ -354,8 +389,10 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     }
     for(const g of groups) g.items.sort((a,b)=>a.p.index-b.p.index);
     groups.sort((a,b)=>a.items[0].p.index-b.items[0].p.index);
-    const occupied=groups.map(({x,y})=>[x-22,y-22,x+22,y+22]);
-    pins.replaceChildren(...groups.map(g=>{
+    biggest=groups.reduce((a,b)=>b.items.length>(a?.items.length||1)?b:a,null);
+    const occupied=groups.map(({x,y})=>[x-r,y-r,x+r,y+r]);
+    pins.classList.toggle('apart',alone);
+    pins.replaceChildren(...leads,...groups.map(g=>{
       const {items,x,y}=g,p=items[0].p,n=items.length;
       const title=p.face?(n>1?'Open '+n+' photos taken here':'Open photo: '+p.name):n>1?n+' nearby places including '+p.name+'. Choose a place':p.index+'. '+p.name+' · '+p.status;
       const pin=control(title,p.face?el('span','atlas-face',p.face(),n>1?el('i','',String(n)):null):el('b','',n>1?'×'+n:String(p.index)),
@@ -372,11 +409,11 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     const widths=groups.map(g=>g.label.offsetWidth);
     groups.forEach(({label,x,y},i)=>{
       const w=widths[i],center=clamp(x-w/2,5,width-w-5);
-      for(const [a,b] of [[center,y+22],[center,y-44],[x+23,y-11],[x-23-w,y-11]]) {
+      for(const [a,b] of [[center,y+r],[center,y-r-22],[x+r+1,y-11],[x-r-1-w,y-11]]) {
         if(a<4 || b<4 || a+w>width-4 || b+22>height-4 ||
           occupied.some(([l,t,r,d])=>a<r && a+w>l && b<d && b+22>t)) continue;
-        label.style.left=(a-x+22)+'px';
-        label.style.top=(b-y+22)+'px';
+        label.style.left=(a-x+r)+'px';
+        label.style.top=(b-y+r)+'px';
         label.style.visibility='visible';
         occupied.push([a-3,b-3,a+w+3,b+25]);
         break;
@@ -496,7 +533,8 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
       e.preventDefault();
       view.focus({preventScroll:true});
       if(e.key==='Home') frame(locations);
-      else zoomBy(e.key==='-'?-1:1);
+      else if(e.key==='-') zoomBy(-1);
+      else closer();
     }
   });
   view.addEventListener('wheel',e=>{
@@ -712,11 +750,10 @@ function dayHeader(day, open, send, select, actions) {
       {title:desc,'aria-label':desc});
   }));
   // Each line is made once. The order of the day only moves it.
-  const lines=new Map(day.agenda.map(e=>[e,[eventBrief(e,day.date),e.type==='Lodging'?null:eventDetail(e,day.date)]]));
+  const lines=new Map(day.agenda.map(e=>[e,[eventBrief(e,day.date),eventDetail(e,day.date)]]));
   const quick=el('dl','quick');
   const close=attr(crossButton('fold','Close '+label,()=>select(null)),{'data-fold':''});
-  const stayCard=show(el('section','night',el('h3','','Stay'),
-    day.nights.map(e=>eventDetail(e,day.date,'div'))),day.nights.length);
+  const stayCard=el('section','night');
   const panel=attr(el('div','panel',
     show(el('figure','wide',picture(day.photo,day.alt,'scene'),
       el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title))),Boolean(day.photo)),
@@ -738,10 +775,13 @@ function dayHeader(day, open, send, select, actions) {
     const list=events=>el('ul','day-lines',events.map(e=>lines.get(e)[1]));
     const brief=(label,events,cls='')=>el('div','quick-line'+cls,el('dt','',label),el('dd','',events.map(e=>lines.get(e)[0])));
     const groups=timed?timeOfDay(day):day.groups.map(g=>[g.label,g.items.map(it=>it.event)]);
-    const travel=!timed&&day.travel.length?day.travel:null,stay=day.nights.length?brief('Stay',day.nights,' commitments'):null;
+    const travel=!timed&&day.travel.length?day.travel:null;
+    // By time, a check-in or check-out stands at its hour. Only a night without one is told at the end.
+    const nights=timed?day.nights.filter(e=>!clockOn(e,day.date)):day.nights,nightWord=timed?'Overnight':'Stay',stay=nights.length?brief(nightWord,nights,' commitments'):null;
+    stayCard.replaceChildren(el('h3','',nightWord),list(nights));show(stayCard,nights.length);
     quick.replaceChildren(...[travel&&brief('Travel',travel,' commitments'),!timed&&stay,
       ...groups.map(([label,events])=>events.length?brief(label,events):el('div','quick-line',el('dt','',label),el('dd','','None planned'))),timed&&stay].filter(Boolean));
-    if(!day.agenda.length&&day.stayLabel)quick.append(el('div','quick-line',el('dt','','Stay'),el('dd','',day.stayLabel)));
+    if(!day.agenda.length&&day.stayLabel)quick.append(el('div','quick-line',el('dt','',nightWord),el('dd','',day.stayLabel)));
     if(!quick.childElementCount&&planOn()){
       const go=attr(button('text-link plan-free','Plan this day',()=>openPlan('map',go)),{'aria-label':'Plan '+label});
       quick.append(el('div','quick-line',el('dt','','Free'),el('dd','',go)));
@@ -765,8 +805,12 @@ const partName=slot=>clockParts()[planParts.indexOf(slot)]?.name||'Anytime';
 // What Edit offers: AM and PM on an ordinary trip, the type's own parts on the others. Evening counts as PM.
 const partPicks=()=>activeReview?.source.parts?clockParts().map((p,i)=>[planParts[i],p.name,[planParts[i]]]):[['Morning','AM',['Morning']],['Afternoon','PM',['Afternoon','Evening']]];
 // The part of a day an event belongs to: its own time, the slot picked in Plan, or the words it opens with.
+function clockOn(e,iso) {
+  const clock=(e.date===iso?e.start:e.endDate===iso?e.end:'')||'';
+  return /^\d{1,2}:\d\d/.test(clock)?clock.padStart(5,'0'):'';
+}
 function dayPart(e,iso) {
-  const clock=(e.date===iso?e.start:e.endDate===iso?e.end:'')||'',at=/^\d{1,2}:\d\d/.test(clock)?clock.padStart(5,'0'):'';
+  const at=clockOn(e,iso);
   if(at)return [partAt(at),at];
   if(planParts.includes(e.part))return [e.part,'99'];
   const word=/^(?:(breakfast|morning|sunrise)|(lunch|afternoon)|(dinner|evening|sunset|midnight|tonight))\b/i.exec((e.description||'').trim())||/^(?:(breakfast|morning|sunrise)|(lunch|afternoon)|(dinner|evening|sunset|midnight|tonight))\b/i.exec(e.name);
@@ -774,7 +818,7 @@ function dayPart(e,iso) {
   return word[1]?['Morning','99']:word[2]?['Afternoon',/lunch/i.test(word[2])?'12:30':'99']:['Evening',/dinner/i.test(word[3])?'19:00':'99'];
 }
 function timeOfDay(day) {
-  const found=day.agenda.filter(e=>e.type!=='Lodging').map(e=>[e,...dayPart(e,day.date)]);
+  const found=day.agenda.filter(e=>e.type!=='Lodging'||clockOn(e,day.date)).map(e=>[e,...dayPart(e,day.date)]);
   return planParts.map(part=>[partName(part),found.filter(f=>f[1]===part).sort((a,b)=>a[2]<b[2]?-1:a[2]>b[2]?1:0).map(f=>f[0])]).filter(([,events])=>events.length);
 }
 function orderTool(rows) {
@@ -2648,6 +2692,17 @@ function routeStreets(r) {
   },{rootMargin:'200px'});
   return {node,watch};
 }
+// An emailed route can be taken off the trip. The first tap asks.
+function routeDrop(r) {
+  const {signal}=guideLife,number=activeReview.source.number;
+  const drop=button('text-link route-drop','Remove route',async()=>{
+    if(!drop.classList.contains('sure')){drop.classList.add('sure');drop.textContent='Yes, remove it';return}
+    drop.disabled=true;
+    try{await accessRequest('ri/photos',{number,route:r.id,gone:true},signal);navigate(new URL(location.pathname,location.origin),false)}
+    catch(error){if(signal.aborted)return;if([401,403].includes(error.status))return invalidate();drop.disabled=false;drop.textContent='That didn’t work. Try again'}
+  });
+  return drop;
+}
 function routeCard(r,plan) {
   const pts=r.samples,first=pts[0],last=pts[pts.length-1];
   const feet=n=>n.toLocaleString('en-US')+' ft';
@@ -2677,7 +2732,7 @@ function routeCard(r,plan) {
     el('div','route-edge',el('h3','',r.start+'–'+r.end+' · '+r.title),el('span','route-sport',sportNames[r.sport]||r.sport)),
     el('div','route-stats',stat(r.miles.toFixed(2)+' mi','Distance'),stat(feet(r.climb),'Climbed'),stat(movingTime(r.moving),'Moving')),
     el('div','trace',
-      el('div',streets?'trace-map on-streets':'trace-map',map,el('small','','GPS track · Strava',...(streets?[' · ',link('© OpenStreetMap','https://www.openstreetmap.org/copyright')]:[]))),
+      el('div',streets?'trace-map on-streets':'trace-map',map,el('small','',r.own?'GPS track':'GPS track · Strava',...(streets?[' · ',link('© OpenStreetMap','https://www.openstreetmap.org/copyright')]:[]))),
       el('div','trace-rise',el('div','route-edge',el('small','','Elevation'),reading),
         svgNode('svg',{viewBox:'0 0 300 96',role:'img','aria-label':'Elevation by distance'},
           svgNode('path',{class:'trace-fill',d:line(2,3)+' L300,96 H0 Z'}),svgNode('path',{class:'trace-line',d:line(2,3)}),hair,dot),
@@ -2686,7 +2741,7 @@ function routeCard(r,plan) {
       el('table','',el('thead','',el('tr','',['Mile','Moving','Rise'].map(t=>el('th','',t)))),
         el('tbody','',r.splits.map(([miles,seconds,rise],i)=>el('tr','',el('td','',miles>.98&&miles<1.03?String(i+1):i+' + '+miles.toFixed(2)),
           el('td','',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')),el('td','',(rise>0?'+':'')+feet(rise))))))):null,
-    plan?el('details','route-splits',el('summary','','Original plan'),plan):null);
+    plan?el('details','route-splits',el('summary','','Original plan'),plan):null,r.own&&account?.manager?routeDrop(r):null);
 }
 // A past day on one map: its photos where they were taken, and the way that was recorded. The line comes from the route's own drawing.
 function routeLine(r) {
@@ -3112,7 +3167,7 @@ function settingsWindow(opener){
       return el('div','settings-row',el('div','',el('strong','',t.name),el('p','',new Date(t.start+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}))),back);
     })]:[]));
   }).catch(()=>{});
-  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server,jobs=[],onOpen=[],flights=0})=>{
+  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server,jobs=[],onOpen=[],byHand=[],flights=0})=>{
     if(!panel.open)return;
     gone();
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
@@ -3122,9 +3177,10 @@ function settingsWindow(opener){
       // The server sends the list it runs from, so this page never describes a job that isn't there.
       ...(jobs.length?[el('section','',el('h3','','Runs by itself'),jobs.map(j=>jobRow(j,j.key==='mail'&&!mail.connected?'Off':j.key==='calendar'&&!calendar?.on?'Off':j.key==='flights'&&!keys.flights?'Off':j.key==='read'&&!keys.claude?'Off':!j.at?'Not yet':Date.now()/1000-j.at>1800?'Late':j.ok?'Working':'Trying again')))]:[]),
       ...(onOpen.length?[el('section','',el('h3','','Runs when you open something'),onOpen.map(j=>jobRow(j,'')))]:[]),
+      ...(byHand.length?[el('section','',el('h3','','Updated by hand'),byHand.map(j=>jobRow(j,'')))]:[]),
       el('section','',el('h3','','Connections'),
         keyed(row('Claude reads any email',keys.claude?'On':'Not connected',keys.claude,keys.claude?'New emails are read within minutes.':'Needs an Anthropic key. Until then only short typed notes are read.'),'claude',keys.claude,'https://platform.claude.com/settings/keys',mail.owner),
-        keyed(row('Google Maps and photo search',searches.used+' of '+searches.limit,searches.used<searches.limit-40,'Searches used this month. Ideas and lookups stop before the limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
+        keyed(row('Google Maps and photo search',searches.limit?searches.used+' of '+searches.limit:'No answer',searches.left>40,searches.limit?'Searches used in this billing month, as counted by SerpApi. Ideas stop first, lookups by hand last.':'SerpApi didn’t say how many searches are left. Searching still works until its limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
         keyed(row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?flights+' of 600 automatic checks used this month.':'Needs a FlightAware key.'),'flights',keys.flights,'https://www.flightaware.com/aeroapi/portal/',mail.owner)),
       ...(calendar&&mail.owner?[el('section','',el('h3','','Google Calendar'),calendarRow(calendar))]:[]),
       deleted,
@@ -3619,9 +3675,9 @@ async function dayCopy(day,url,{number,parts},missed) {
     if(part.nights) {
       const nights=part.nights.map(e=>copyEvent(e,day));
       return {node:inked('div','border-top:1px solid #dcdcd2;padding-top:12px;margin-top:6px;',
-        inked('div',paper.title+'font-size:22px;color:#25374a;margin-bottom:6px;','Stay'),
+        inked('div',paper.title+'font-size:22px;color:#25374a;margin-bottom:6px;','Overnight'),
         nights.length?nights.map(n=>n.node):inked('strong',paper.serif+'font-size:17px;',day.stayLabel)),
-        plain:'Stay\n'+(nights.length?nights.map(n=>n.plain).join('\n'):day.stayLabel)};
+        plain:'Overnight\n'+(nights.length?nights.map(n=>n.plain).join('\n'):day.stayLabel)};
     }
     if(part.route) {
       const r=part.route,name=r.start+'–'+r.end+' · '+r.title,sport=sportNames[r.sport]||r.sport;
@@ -3679,28 +3735,41 @@ async function copyDay(day,url,notify) {
     notify('Could not copy. Allow clipboard access and try again.');
   }
 }
-// One flow through the day, in time order: each event or recorded outing, then the photos taken there. Stay closes the day.
+// One flow through the day, in time order: each event or recorded outing, then the photos taken there. A night without a time closes the day.
 // The page and the copied day are both made from these parts.
 const wovenDays=new Map();
 function dayParts(day,routes,photos=[]) {
   const plans=new Map(day.agenda.map(e=>[e.id,e])),done=new Set((routes||[]).map(r=>r.event));
-  const steps=[...[...day.travel,...day.agenda.filter(e=>e.type==='Activity')].filter(e=>!done.has(e.id)).map(e=>({id:e.id,at:e.date===day.date?e.start||'99':'',event:e})),
-    ...(routes||[]).map(r=>({id:r.id,at:r.start,route:r,plan:plans.get(r.event)}))].sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
+  // A day with photos names tonight's stay only. Checking out this morning belongs to yesterday. Other days list what the page lists.
+  const stays=routes?day.nights.filter(e=>e.endDate>day.date):day.nights,nights=stays.filter(e=>!clockOn(e,day.date));
+  // The same parts of the day, in the same order, as a day without photos. A recorded outing stands where it began.
+  const step=(id,[slot,at],more)=>({id,slot,at,...more}),rank=s=>planParts.indexOf(s.slot);
+  const steps=[...day.agenda.filter(e=>!done.has(e.id)&&(e.type!=='Lodging'||stays.includes(e)&&!nights.includes(e))).map(e=>step(e.id,dayPart(e,day.date),{event:e})),
+    ...(routes||[]).map(r=>step(r.id,[partAt(r.start),r.start],{route:r,plan:plans.get(r.event)}))].sort((a,b)=>rank(a)-rank(b)||(a.at<b.at?-1:a.at>b.at?1:0));
   const known=new Set(['start',...steps.map(s=>s.id)]);
   const group=id=>{
     const mine=photos.filter(p=>(known.has(p.at)?p.at:'')===id);
     return mine.length?[{photos:mine,note:mine.every(p=>p.sure)?'':'Day estimated from captions and album order',all:false}]:[];
   };
-  // A day with photos names tonight's stay only. Checking out this morning belongs to yesterday. Other days list what the page lists.
-  const nights=routes?day.nights.filter(e=>e.endDate>day.date):day.nights;
-  return [...group('start'),...steps.flatMap(s=>[s,...group(s.id)]),...group(''),...(nights.length||day.stayLabel?[{nights}]:[])];
+  return [...group('start'),...steps.flatMap(s=>[s,...group(s.id).map(g=>({...g,slot:s.slot}))]),...group(''),...(nights.length||day.stayLabel&&!stays.length?[{nights}]:[])];
 }
 function partView(part,day,number) {
   if(part.photos)return photoGroup(number,part);
   if(part.route)return routeCard(part.route,part.plan?eventDetail(part.plan,day.date,'div'):null);
   if(part.event)return eventDetail(part.event,day.date,'div');
-  return el('section','flow-stay',el('h3','','Stay'),
-    ...(part.nights.length?part.nights.map(e=>eventDetail(e,day.date,'div')):[el('strong','',day.stayLabel)]));
+  return el('section','listcol flow-stay',el('h3','','Overnight'),
+    el('div','day-lines',part.nights.length?part.nights.map(e=>eventDetail(e,day.date,'div')):el('strong','',day.stayLabel)));
+}
+// Morning, Afternoon, Evening and Anytime, each once, with its lines, outings and photos under it. Photos of the whole day stand alone.
+function partViews(parts,day,number) {
+  const out=[];let slot='',lines;
+  for(const part of parts){
+    const view=partView(part,day,number);
+    if(!part.slot){slot='';out.push(view);continue}
+    if(part.slot!==slot){slot=part.slot;lines=el('div','day-lines');out.push(el('section','listcol',el('h3','',partName(slot)),lines))}
+    lines.append(view);
+  }
+  return out;
 }
 function weaveDay(entry,day,number,routes,photos,signal) {
   const panel=entry.querySelector('.panel'),flow=el('div','day-flow memory'),parts=dayParts(day,routes,photos);
@@ -3710,7 +3779,7 @@ function weaveDay(entry,day,number,routes,photos,signal) {
   // Pictures are requested when the day opens.
   const fill=()=>{
     if(flow.childElementCount||!entry.classList.contains('expanded'))return;
-    flow.append(...[dayAtlas(number,photos,routes)].filter(Boolean),...parts.map(part=>partView(part,day,number)));
+    flow.append(...[dayAtlas(number,photos,routes)].filter(Boolean),...partViews(parts,day,number));
   };
   // A closed day shows a few of its photos. The link unfurls the day.
   const best=highlights(photos),fold=entry.querySelector('.disclose');
@@ -3822,6 +3891,14 @@ function placeLinks(p){
   const map='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+', '+p.address)+'&query_place_id='+encodeURIComponent(p.place);
   return [...(/^https:\/\/www\.google\.com\/maps\//.test(p.url)?[]:[{text:'Website',url:p.url}]),{text:'Google Maps',url:map}];
 }
+// A phone loses its signal for a moment. The same change is sent again before anyone is told it failed.
+async function steady(send,signal,waiting){
+  const begun=Date.now();
+  for(const pause of [1500,4000,8000,0]){
+    try{return await send()}
+    catch(error){if(signal.aborted||error.status||!pause||Date.now()-begun>40000)throw error;waiting();await new Promise(done=>setTimeout(done,pause))}
+  }
+}
 // Change a plan in place: its name, day, times, address and notes. Bookings are changed in BookBot.
 function planEditor({row,scope,days,look,save,done}) {
   const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'status'});
@@ -3895,14 +3972,15 @@ function planEditor({row,scope,days,look,save,done}) {
     if(!place&&!Object.keys(set).length)return panel.close();
     go.disabled=true;said.textContent='Saving…';
     try{
-      const got=place?await save({id:row.id,place,keep:true}):null;
-      if(Object.keys(set).length)await save({id:row.id,set});
+      const again=()=>{said.textContent='No connection. Trying again…'};
+      const got=place?await steady(()=>save({id:row.id,place,keep:true}),signal,again):null;
+      if(Object.keys(set).length)await steady(()=>save({id:row.id,set}),signal,again);
       if(signal.aborted)return;
       panel.close();done(now,got);
     }catch(error){
       if(signal.aborted)return;
       if([401,403].includes(error.status))return invalidate();
-      go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it under Booking.':'That didn’t save. Try again.';
+      go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it under Booking.':error.status?'That didn’t save. Try again.':'No connection, so it isn’t saved yet. Tap Save again.';
     }
   });
   signal.addEventListener('abort',()=>panel.remove(),{once:true});
@@ -4130,7 +4208,9 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     const box=at.getBoundingClientRect();
     menu.style.left=Math.max(8,Math.min(box.left,innerWidth-menu.offsetWidth-16))+'px';
     menu.style.top=Math.max(8,Math.min(box.bottom+4,innerHeight-menu.offsetHeight-12))+'px';
-    (menu.querySelector('input,.plan-dates button')||menu.firstChild).focus({preventScroll:true});
+    const best=menu.querySelector('.plan-dates .best');
+    (best||menu.querySelector('input,.plan-dates button')||menu.firstChild).focus({preventScroll:true});
+    best?.scrollIntoView({block:'nearest'});
   }
   host.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!menuOpener?.contains(e.target))closeMenu()},true);
   host.addEventListener('cancel',e=>{if(!menu.hidden){e.preventDefault();closeMenu(true)}});
@@ -4144,10 +4224,11 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
       if(x.day){closeMenu();put(x,x.day,name)}
     }),name===part))),{role:'group','aria-label':'Time of day'});
     const planned=iso=>items.filter(i=>i.day===iso&&!i.gone).length;
-    // While a trip is on, only today and later. Something on an earlier day keeps that day in the list.
-    const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),ahead=days().filter(iso=>iso>=today||iso===x.day);
-    openMenu(at,parts,el('div','plan-dates',(ahead.length?ahead:days()).map(iso=>button(weekend(iso)?'weekend':'',
-      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',closedOn(x.place,iso)?'Closed':iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free')],()=>{closeMenu();put(x,iso,part)}))),
+    // Every day of the trip can be picked. The list opens at the next day in the place's own town.
+    const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),near=x.town?allDays.filter(d=>source.days.find(s=>s.date===d).locations.includes(x.town)):allDays;
+    const best=x.day||near.find(d=>d>=today)||allDays.find(d=>d>=today)||allDays[0],away=iso=>near.length&&!near.includes(iso)&&dayTown(iso)?dayTown(iso)+' · ':'';
+    openMenu(at,parts,el('div','plan-dates',allDays.map(iso=>button((weekend(iso)?'weekend':'')+(iso===best?' best':''),
+      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',away(iso)+(closedOn(x.place,iso)?'Closed':iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free'))],()=>{closeMenu();put(x,iso,part)}))),
       x.day?button('','Take off this day',()=>{closeMenu();wait(x)}):null,x.star?button('','Remove from plan',()=>{closeMenu();drop(x)}):null);
   }
   // A few matches from Google Maps. Nothing is kept until one is picked.
