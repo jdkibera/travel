@@ -901,13 +901,13 @@ dialog.book-dialog{width:min(96%,590px);color:#26394d;padding:0 clamp(16px,4vw,3
 .entry.expanded>.day-glance{display:none}
 .day-flow .route-card{margin:14px 0 8px}
 .day-flow .trip-photos{margin:6px 0 22px}
-.route-card{--trail:#2c5f53;background:#edf3ef;border-left:5px solid #93b5a5;border-radius:10px;padding:22px 28px;margin:0 0 16px;color:var(--trail);font-family:system-ui,sans-serif}
+.route-card{--trail:#1f5f8b;background:#eef4f9;border-left:5px solid #9dbdd6;border-radius:10px;padding:22px 28px;margin:0 0 16px;color:var(--trail);font-family:system-ui,sans-serif}
 .route-edge{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .route-card h3{margin:0;font:650 17px/1.4 system-ui,sans-serif;color:var(--trail);letter-spacing:0;overflow-wrap:anywhere}
 .route-sport{font:600 12px/1.4 system-ui,sans-serif;letter-spacing:.13em;text-transform:uppercase;white-space:nowrap}
 .route-stats{display:flex;justify-content:space-between;gap:12px;margin:14px 0 18px}
 .route-stats strong{display:block;font:600 34px/1.25 "Cormorant Garamond",Georgia,serif;color:#25374a}
-.route-card small{font:400 13px/1.5 system-ui,sans-serif;color:#566761}
+.route-card small{font:400 13px/1.5 system-ui,sans-serif;color:#566573}
 .trace{background:#fff;border-radius:7px;display:grid;grid-template-columns:1fr 1.3fr;gap:24px;align-items:center;padding:16px 18px}
 .trace>div{min-width:0}.trace-map{text-align:center}
 .trace svg{display:block;width:100%;overflow:visible}.trace-map svg{max-height:170px}
@@ -921,10 +921,10 @@ dialog.book-dialog{width:min(96%,590px);color:#26394d;padding:0 clamp(16px,4vw,3
 .trace-dot{fill:#b9663a;stroke:#fff;stroke-width:1.6}.trace-hair{stroke:#a4562c;stroke-width:1.2}
 .trace output{font:600 14px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#25374a}
 .trace input{display:block;width:100%;margin:4px 0 0;height:28px;accent-color:var(--trail);cursor:ew-resize}
-.route-splits{border-top:1px solid #cfdad4;margin-top:16px;padding-top:12px}
+.route-splits{border-top:1px solid #ccdae6;margin-top:16px;padding-top:12px}
 .route-splits summary{font:600 14px/1.6 system-ui,sans-serif;cursor:pointer;min-height:28px}
-.route-splits table{border-collapse:collapse;font:400 14px/1.7 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#33463f;margin-top:6px}
-.route-splits th{font-weight:500;color:#566761}.route-splits :is(th,td){text-align:right;padding:2px 0 2px 26px}.route-splits :is(th,td):first-child{text-align:left;padding-left:0}
+.route-splits table{border-collapse:collapse;font:400 14px/1.7 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#33434f;margin-top:6px}
+.route-splits th{font-weight:500;color:#566573}.route-splits :is(th,td){text-align:right;padding:2px 0 2px 26px}.route-splits :is(th,td):first-child{text-align:left;padding-left:0}
 .photo-head{display:flex;justify-content:space-between;align-items:center;min-height:36px;font:400 14px/1.5 system-ui,sans-serif;color:#566066;margin-top:8px}
 .photo-more{font:600 14px/1.5 system-ui,sans-serif;color:#2a5c4f;background:none;border:0;padding:8px 0;cursor:pointer}
 .photo-note{margin:0 0 8px;font:400 12.5px/1.5 system-ui,sans-serif;color:#6a7378}
@@ -1966,20 +1966,22 @@ button.day-marker.day-add .glyph{margin:0;width:15px;height:15px}
 .story-on main>:is(.journey,.itinerary,.resources,.book-summary,.review-summary),.story-on .filters>:is(.tab-strip,.trip-actions),.story-wait main>:is(.journey,.itinerary,.resources){display:none!important}
 .story-wait main{min-height:100vh}
 .story-icon{display:inline-flex}
-.story{--read:680px;--wide:1060px;padding:54px 0 90px;font:400 20px/1.62 "Source Serif 4",Georgia,serif;color:#2b3137}.story-on{overflow-x:clip}
+.story{--read:680px;--wide:1060px;padding:60px 0 100px;font:300 21px/1.66 "Source Serif 4",Georgia,serif;color:#343c44}.story-on{overflow-x:clip}
 .story>*,.story-day>*{width:min(var(--read),calc(100% - 40px));margin-inline:auto}
 .story>.story-day{width:100%}
 .story-top{text-align:center;margin-bottom:26px}
-.story-dek{font:italic 400 25px/1.42 "Source Serif 4",Georgia,serif;color:var(--ink);text-wrap:balance}
-.story-facts,.story-date,.story-ride{font:500 12.5px/1.5 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#6a747b}
+.story-dek{font:italic 300 35px/1.3 var(--display);color:#3f6788;text-wrap:balance}
+.story-facts,.story-ride{font:400 12.5px/1.5 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#7b868e}
 .story-facts{margin-top:16px}
-.story-day{padding-top:58px;scroll-margin-top:110px}
-.story-day>header{text-align:center;margin-bottom:24px}.story-date{color:var(--clay)}
-.story-day h2{margin-top:7px;font:550 clamp(32px,5vw,46px)/1.08 var(--display);text-wrap:balance}
-.story-ride{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 22px;margin:-8px auto 24px;text-transform:none;letter-spacing:0;font-size:14px}
+.story-day{padding-top:72px;scroll-margin-top:110px}
+.story-day>header{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;width:min(var(--wide),calc(100% - 40px));margin-bottom:30px;padding-bottom:16px;border-bottom:1px solid #d6e0e8}
+.story-date{flex:none;display:grid;font:400 13px/1.4 system-ui,sans-serif}.story-weekday{color:var(--clay);text-transform:uppercase;letter-spacing:.12em}.story-month{color:#7b868e}
+.story-number{padding:0;font:300 104px/.82 var(--display);font-variant-numeric:lining-nums;color:#2f6f9f;margin:8px 0 10px -4px}
+.story-day h2{text-align:right;font:300 clamp(33px,5.4vw,62px)/1.04 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.story-ride{display:flex;flex-wrap:wrap;gap:2px 22px;margin:-8px auto 22px;text-transform:none;letter-spacing:0;font-size:14px}
 .story-day>p:not([class]),.story-said,.story-open{margin-block:0 26px;text-wrap:pretty;white-space:pre-line}
-.story a{color:inherit;text-decoration:none;font-weight:600}.story a:hover{color:var(--sea)}
-.story-open::first-letter{float:left;font:600 92px/.74 var(--display);color:var(--ink);padding:9px 11px 0 0}
+.story a{color:#1f5f8b;text-decoration:none;font-weight:400}.story a:hover{color:var(--clay)}.story-when{color:#7b868e;font-style:italic}
+.story-open::first-letter{float:left;font:300 100px/.72 var(--display);font-style:normal;color:#2f6f9f;padding:9px 11px 0 0}
 .story figure{margin-bottom:30px}.story .photo-open{display:block;width:100%;min-height:0;border-radius:0}
 .story .photo-open img,.story figure video{display:block;width:100%;height:auto;min-height:120px;max-height:none;aspect-ratio:auto;object-fit:cover;border-radius:0;background:var(--wash)}
 .story figcaption{margin-top:9px;font:400 14px/1.45 system-ui,sans-serif;color:#6a747b;white-space:pre-line}
@@ -1987,13 +1989,29 @@ button.day-marker.day-add .glyph{margin:0;width:15px;height:15px}
 .story-day>.story-full.tall{width:min(var(--read),calc(100% - 40px));margin-inline:auto}.story-full.tall .photo-open img{max-height:none}
 .story-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}.story-day>.story-pair{width:min(var(--wide),calc(100% - 40px))}
 .story-pair:has(>figure:only-child){grid-template-columns:1fr}.story-day>.story-pair:has(>figure:only-child){width:min(var(--read),calc(100% - 40px))}
-.story-day>.route-card{width:min(var(--wide),calc(100% - 40px));margin-block:34px;padding:0;background:none;border:0;border-radius:0}
-.story .trace{padding:0;grid-template-columns:1.25fr 1fr;gap:32px;border-radius:0}.story .route-splits{display:none}
-.story .route-card small,.story .route-card output,.story .route-card a{font-weight:400}
+.story-day>.route-wide{--in:min(890px,calc(100vw - 72px));width:100vw;margin:44px calc(50% - 50vw) 46px;padding:0;background:none;border:0;border-radius:0}
+.route-wide>header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 40px;width:var(--in);margin:0 auto 18px}.route-wide>header>div:first-child{min-width:0}
+.route-wide h3{font:italic 300 34px/1.1 var(--display);color:#1f5f8b}.route-when{margin-top:5px;font:400 13.5px/1.4 system-ui,sans-serif;color:#7b868e}
+.route-wide .route-stats{margin:0;gap:36px}.route-wide .route-stats strong{font:300 36px/1.1 var(--display);font-variant-numeric:lining-nums;color:#2b4a66;white-space:nowrap}.route-wide small{color:#6a7781}
+.trace-stage{position:relative;height:clamp(440px,70vh,680px);overflow:hidden;background:linear-gradient(#e9f1f8,#d8e6f1)}
+.trace-stage>svg{display:block;width:100%;height:100%}.trace-stage .trace-streets{filter:grayscale(1) sepia(.45) hue-rotate(172deg) saturate(1.25);opacity:.8}
+.trace-stage :is(.trace-line,.trace-edge,.trace-hair,.trace-dot,.trace-end){vector-effect:non-scaling-stroke}
+.trace-stage>svg>.trace-edge{stroke-width:9;opacity:.9}.trace-stage>svg>.trace-line{stroke-width:4.5;stroke:#15598c}
+.trace-stage>svg>.trace-end{fill:#15598c;stroke:#fff;stroke-width:2}.trace-stage>svg>.trace-dot{fill:var(--clay);stroke:#fff;stroke-width:3}.trace-stage text{fill:#41596c;font-family:Georgia,serif}
+.trace-stage .trace-rise{position:absolute;inset:auto 0 0;padding:34px 0 9px;background:linear-gradient(#fff0,#ffffffb8 34%,#fffffff0)}
+.trace-rise>.route-edge{width:var(--in);margin-inline:auto}.trace-rise small,.trace-rise output{font:400 13px/1.5 system-ui,sans-serif}.trace-stage output{color:#1d4463;font-weight:500;font-variant-numeric:tabular-nums}
+.trace-slide{position:relative;height:clamp(84px,15vh,132px);margin:4px 0 5px}.trace-slide svg{display:block;width:100%;height:100%;overflow:visible}
+.trace-slide .trace-line{stroke:#2f7db5;stroke-width:2}.trace-slide .trace-fill{fill:#3f8ac0;opacity:.34}.trace-slide .trace-hair{stroke:var(--clay);stroke-width:2}
+.trace-slide input{-webkit-appearance:none;appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.trace-slide input::-webkit-slider-thumb{-webkit-appearance:none;width:2px;height:100px}.trace-slide input::-moz-range-thumb{width:2px;height:100px;border:0}
+.trace-slide:has(input:focus-visible){outline:2px solid #1f5f8b;outline-offset:-2px}
+.route-credit{display:block;width:var(--in);margin:7px auto 0;text-align:right}.route-credit a{color:inherit!important}
 .story-all{text-align:center;font:500 14px/1.5 system-ui,sans-serif}
 @media(max-width:700px){
-  .story{font-size:18.5px;padding-top:34px}.story-dek{font-size:21px}.story-day{padding-top:44px}.story-pair{gap:8px}
-  .story-open::first-letter{font-size:78px}.story .trace{grid-template-columns:minmax(0,1fr);gap:14px}.story .photo-open img{min-height:80px}
+  .story{font-size:19px;padding-top:36px}.story-dek{font-size:27px}.story>.story-day{padding-top:50px}.story-pair{gap:8px}
+  .story-day>header{gap:18px;margin-bottom:22px;padding-bottom:12px}.story-number{font-size:72px;margin:6px 0 8px -3px}.story-date{font-size:12px}
+  .route-wide>header{flex-wrap:wrap}.route-wide h3{font-size:29px}.route-wide .route-stats{width:100%;gap:12px}.route-wide .route-stats strong{font-size:29px}.trace-stage{height:470px}.trace-slide{height:84px}
+  .story-open::first-letter{font-size:84px}.story .photo-open img{min-height:80px}
 }
 @media print{.story-on .story{padding:0}.story .photo-open img{max-height:60vh}}
 .story .photo-open{aspect-ratio:auto;background:var(--wash)}.story-pair .photo-open img{aspect-ratio:4/3}.story-pair:has(.tall) .photo-open img{aspect-ratio:4/5}
@@ -2001,3 +2019,10 @@ button.day-marker.day-add .glyph{margin:0;width:15px;height:15px}
 .story-on main>.date-strip{box-shadow:0 0 0 100vmax #fff;clip-path:inset(0 -100vmax);border-bottom-color:#fff;margin-bottom:0}
 @media(max-width:1023px){.story-on main:has(.date-strip){--nav:44px}}
 .story figure:not(.seen) .photo-open img{aspect-ratio:4/3}
+.story-mail{display:none}.story-on .story-mail{display:inline-flex}
+/* A reader who was sent only the story has nothing else to open. */
+.story-only main>.filters,.story-only footer>.references,.story-only .travel-home{display:none!important}.story-only.story-on main:has(.date-strip){--nav:0px}
+/* The flight stands above the day's pictures, in line with them. */
+.story-day>.story-ride{width:min(var(--wide),calc(100% - 40px))}
+.date-day:disabled{opacity:.35;cursor:default}
+@media(max-width:767px){.story-on .toolbar>[data-action=map]{display:none}}
