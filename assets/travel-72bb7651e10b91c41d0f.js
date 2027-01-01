@@ -185,7 +185,7 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     return attr(button('',text,action),{'aria-label':label,title:label});
   }
   const minus=control('Zoom out','−',()=>zoomBy(-1));
-  const plus=control('Zoom in','+',()=>zoomBy(1));
+  const plus=control('Zoom in','+',closer);
   const fit=control(area?'Fit region':'Fit all places',area?'Fit region':'Fit all',()=>frame(locations));
   root.append(el('div','atlas-bar',legend,el('div','atlas-controls',minus,plus,fit)),
     el('div','atlas-frame',view,menu),
@@ -256,7 +256,7 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
   }
   const lines=paths.map(()=>document.createElementNS(ns,'polyline'));
   if(trace) trace.append(...lines);
-  let width,height,cx,cy,zoom,trigger,failed=false,delay,expiry;
+  let width,height,cx,cy,zoom,trigger,failed=false,delay,expiry,fitted=0,opened=false,biggest=null,spots=null;
   const world=()=>256*2**zoom;
   function frame(list) {
     let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
@@ -275,6 +275,8 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     const size=Math.min(Math.max(1,width-48)/(dx||1e-12),Math.max(1,height-48)/(dy||1e-12));
     const maxZoom=area?13:list===locations?16:19;
     zoom=clamp(Math.floor(Math.log2(size/256)),0,maxZoom);
+    if(list===locations)fitted=zoom;
+    opened=list!==locations;
     render();
   }
   function zoomBy(delta,x=width/2,y=height/2) {
@@ -283,6 +285,32 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     cx+=(x-width/2)*(1/size-1/world());
     cy+=(y-height/2)*(1/size-1/world());
     render();
+  }
+  // The first step in from the whole map opens every group. The largest one stays where it is on the screen.
+  function closer() {
+    if(!apart()&&biggest) zoomBy(1,biggest.x,biggest.y);
+    else zoomBy(1);
+  }
+  // Photos keep their stacks. Places stand alone as soon as the map is closer than the whole.
+  const apart=()=>(opened||zoom>fitted)&&locations.length<=150&&!locations.some(v=>v.p.face);
+  // Places too close to draw move just enough to be seen and tapped. Worked out once for each zoom, so panning never shuffles them.
+  function spread() {
+    if(spots?.zoom===zoom) return spots.at;
+    const gap=28,at=locations.map(v=>({x:v.x*world(),y:v.y*world()}));
+    for(let turn=0,moved=true;moved&&turn<80;turn++) {
+      moved=false;
+      for(let i=1;i<at.length;i++) for(let j=0;j<i;j++) {
+        const a=at[i],b=at[j];
+        let dx=a.x-b.x,dy=a.y-b.y,far=Math.hypot(dx,dy);
+        if(far>=gap-.5) continue;
+        if(far<.01) { dx=Math.cos(i*2.4);dy=Math.sin(i*2.4);far=1 }
+        const push=(gap-Math.min(far,Math.hypot(a.x-b.x,a.y-b.y)))/2/far;
+        a.x+=dx*push;a.y+=dy*push;b.x-=dx*push;b.y-=dy*push;
+        moved=true;
+      }
+    }
+    spots={zoom,at};
+    return at;
   }
   function dismiss(restore=false) {
     if(!trigger) return;
@@ -299,14 +327,14 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     pin.setAttribute('aria-expanded','true');
     menu.setAttribute('aria-label',items.length+' nearby places');
     const close=control('Close nearby places','×',()=>dismiss(true));
-    const closer=button('','Zoom here',()=>{
+    const into=button('','Zoom here',()=>{
       view.focus({preventScroll:true});
       frame(items);
     });
     const choices=items.map(({p})=>button('atlas-choice '+colors[p.status],[
       el('b','',String(p.index)),el('span','',p.name),el('small','',p.status)
     ],()=>{ dismiss(true); onSelect(p.index) }));
-    menu.replaceChildren(el('div','atlas-menu-head',el('strong','',items.length+' places'),closer,close),
+    menu.replaceChildren(el('div','atlas-menu-head',el('strong','',items.length+' places'),into,close),
       el('div','atlas-options',choices));
     menu.hidden=false;
     choices[0].focus({preventScroll:true});
@@ -337,13 +365,20 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
   function drawPins(left,top) {
     // Merge again after each centroid shift so even a chain of overlaps has
     // one reachable button per group. Keep the original order in the picker.
-    const groups=[];
-    for(const loc of locations) {
-      const x=loc.x*world()-left,y=loc.y*world()-top;
+    const groups=[],alone=apart(),at=alone?spread():null,r=alone?15:22,leads=[];
+    for(const [k,loc] of locations.entries()) {
+      const real=[loc.x*world()-left,loc.y*world()-top],x=at?at[k].x-left:real[0],y=at?at[k].y-top:real[1];
       if(x<0 || x>width || y<0 || y>height) continue;
-      const g={x:clamp(x,22,width-22),y:clamp(y,22,height-22),items:[loc]};
+      const g={x:clamp(x,r,width-r),y:clamp(y,r,height-r),items:[loc]};
       let i;
-      while((i=groups.findIndex(b=>Math.abs(b.x-g.x)<46 && Math.abs(b.y-g.y)<46))>=0) {
+      // A thin line leads from a moved pin to the place itself.
+      const away=Math.hypot(real[0]-g.x,real[1]-g.y);
+      if(alone&&away>12) {
+        const lead=el('i','atlas-lead');
+        Object.assign(lead.style,{left:g.x+'px',top:g.y+'px',width:away+'px',transform:'rotate('+Math.atan2(real[1]-g.y,real[0]-g.x)+'rad)'});
+        leads.push(lead);
+      }
+      while(!alone&&(i=groups.findIndex(b=>Math.abs(b.x-g.x)<46 && Math.abs(b.y-g.y)<46))>=0) {
         const [other]=groups.splice(i,1);
         const weight=other.items.length/(other.items.length+g.items.length);
         g.x+=(other.x-g.x)*weight;
@@ -354,8 +389,10 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     }
     for(const g of groups) g.items.sort((a,b)=>a.p.index-b.p.index);
     groups.sort((a,b)=>a.items[0].p.index-b.items[0].p.index);
-    const occupied=groups.map(({x,y})=>[x-22,y-22,x+22,y+22]);
-    pins.replaceChildren(...groups.map(g=>{
+    biggest=groups.reduce((a,b)=>b.items.length>(a?.items.length||1)?b:a,null);
+    const occupied=groups.map(({x,y})=>[x-r,y-r,x+r,y+r]);
+    pins.classList.toggle('apart',alone);
+    pins.replaceChildren(...leads,...groups.map(g=>{
       const {items,x,y}=g,p=items[0].p,n=items.length;
       const title=p.face?(n>1?'Open '+n+' photos taken here':'Open photo: '+p.name):n>1?n+' nearby places including '+p.name+'. Choose a place':p.index+'. '+p.name+' · '+p.status;
       const pin=control(title,p.face?el('span','atlas-face',p.face(),n>1?el('i','',String(n)):null):el('b','',n>1?'×'+n:String(p.index)),
@@ -372,11 +409,11 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
     const widths=groups.map(g=>g.label.offsetWidth);
     groups.forEach(({label,x,y},i)=>{
       const w=widths[i],center=clamp(x-w/2,5,width-w-5);
-      for(const [a,b] of [[center,y+22],[center,y-44],[x+23,y-11],[x-23-w,y-11]]) {
+      for(const [a,b] of [[center,y+r],[center,y-r-22],[x+r+1,y-11],[x-r-1-w,y-11]]) {
         if(a<4 || b<4 || a+w>width-4 || b+22>height-4 ||
           occupied.some(([l,t,r,d])=>a<r && a+w>l && b<d && b+22>t)) continue;
-        label.style.left=(a-x+22)+'px';
-        label.style.top=(b-y+22)+'px';
+        label.style.left=(a-x+r)+'px';
+        label.style.top=(b-y+r)+'px';
         label.style.visibility='visible';
         occupied.push([a-3,b-3,a+w+3,b+25]);
         break;
@@ -496,7 +533,8 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
       e.preventDefault();
       view.focus({preventScroll:true});
       if(e.key==='Home') frame(locations);
-      else zoomBy(e.key==='-'?-1:1);
+      else if(e.key==='-') zoomBy(-1);
+      else closer();
     }
   });
   view.addEventListener('wheel',e=>{
@@ -588,7 +626,7 @@ function eventBrief(e,iso) {
 }
 function eventDetail(e,iso,tag='li') {
   const ending=e.end && (e.date===iso || e.endDate===iso);
-  const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end,e.endZone!==e.zone?e.endZone:''].filter(Boolean).join(' · '):'';
+  const time=ending?[e.endDate && e.endDate!==iso?formatDay(e.endDate):'',e.end].filter(Boolean).join(' · '):'';
   const notes=[saidOnce(e.name,e.description||''),e.notes].filter(Boolean);
   return withBooking(attr(el(tag,'event-detail',
     el('div','event-when',eventBadge(e),field('span','',[iso===e.date?e.start:'',iso!==e.date && time?endWord(e)+time:time].filter(Boolean).join(' – '))),
@@ -3112,7 +3150,7 @@ function settingsWindow(opener){
       return el('div','settings-row',el('div','',el('strong','',t.name),el('p','',new Date(t.start+'T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'}))),back);
     })]:[]));
   }).catch(()=>{});
-  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server,jobs=[],onOpen=[],flights=0})=>{
+  const fill=()=>accessRequest('ri/status',{},signal).then(({mail,searches,keys,calendar,server,jobs=[],onOpen=[],byHand=[],flights=0})=>{
     if(!panel.open)return;
     gone();
     const sort=attr(button('settings-go','Open BookBot',()=>{panel.close();openDesk({mode:'loose',name:'Emails without a trip'},opener)}),{'aria-haspopup':'dialog'});
@@ -3122,9 +3160,10 @@ function settingsWindow(opener){
       // The server sends the list it runs from, so this page never describes a job that isn't there.
       ...(jobs.length?[el('section','',el('h3','','Runs by itself'),jobs.map(j=>jobRow(j,j.key==='mail'&&!mail.connected?'Off':j.key==='calendar'&&!calendar?.on?'Off':j.key==='flights'&&!keys.flights?'Off':j.key==='read'&&!keys.claude?'Off':!j.at?'Not yet':Date.now()/1000-j.at>1800?'Late':j.ok?'Working':'Trying again')))]:[]),
       ...(onOpen.length?[el('section','',el('h3','','Runs when you open something'),onOpen.map(j=>jobRow(j,'')))]:[]),
+      ...(byHand.length?[el('section','',el('h3','','Updated by hand'),byHand.map(j=>jobRow(j,'')))]:[]),
       el('section','',el('h3','','Connections'),
         keyed(row('Claude reads any email',keys.claude?'On':'Not connected',keys.claude,keys.claude?'New emails are read within minutes.':'Needs an Anthropic key. Until then only short typed notes are read.'),'claude',keys.claude,'https://platform.claude.com/settings/keys',mail.owner),
-        keyed(row('Google Maps and photo search',searches.used+' of '+searches.limit,searches.used<searches.limit-40,'Searches used this month. Ideas and lookups stop before the limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
+        keyed(row('Google Maps and photo search',searches.limit?searches.used+' of '+searches.limit:'No answer',searches.left>40,searches.limit?'Searches used in this billing month, as counted by SerpApi. Ideas stop first, lookups by hand last.':'SerpApi didn’t say how many searches are left. Searching still works until its limit.'),'maps',true,'https://serpapi.com/manage-api-key',mail.owner),
         keyed(row('Live flight updates',keys.flights?'On':'Off',keys.flights,keys.flights?flights+' of 600 automatic checks used this month.':'Needs a FlightAware key.'),'flights',keys.flights,'https://www.flightaware.com/aeroapi/portal/',mail.owner)),
       ...(calendar&&mail.owner?[el('section','',el('h3','','Google Calendar'),calendarRow(calendar))]:[]),
       deleted,
@@ -3822,6 +3861,14 @@ function placeLinks(p){
   const map='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+', '+p.address)+'&query_place_id='+encodeURIComponent(p.place);
   return [...(/^https:\/\/www\.google\.com\/maps\//.test(p.url)?[]:[{text:'Website',url:p.url}]),{text:'Google Maps',url:map}];
 }
+// A phone loses its signal for a moment. The same change is sent again before anyone is told it failed.
+async function steady(send,signal,waiting){
+  const begun=Date.now();
+  for(const pause of [1500,4000,8000,0]){
+    try{return await send()}
+    catch(error){if(signal.aborted||error.status||!pause||Date.now()-begun>40000)throw error;waiting();await new Promise(done=>setTimeout(done,pause))}
+  }
+}
 // Change a plan in place: its name, day, times, address and notes. Bookings are changed in BookBot.
 function planEditor({row,scope,days,look,save,done}) {
   const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'status'});
@@ -3895,14 +3942,15 @@ function planEditor({row,scope,days,look,save,done}) {
     if(!place&&!Object.keys(set).length)return panel.close();
     go.disabled=true;said.textContent='Saving…';
     try{
-      const got=place?await save({id:row.id,place,keep:true}):null;
-      if(Object.keys(set).length)await save({id:row.id,set});
+      const again=()=>{said.textContent='No connection. Trying again…'};
+      const got=place?await steady(()=>save({id:row.id,place,keep:true}),signal,again):null;
+      if(Object.keys(set).length)await steady(()=>save({id:row.id,set}),signal,again);
       if(signal.aborted)return;
       panel.close();done(now,got);
     }catch(error){
       if(signal.aborted)return;
       if([401,403].includes(error.status))return invalidate();
-      go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it under Booking.':'That didn’t save. Try again.';
+      go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it under Booking.':error.status?'That didn’t save. Try again.':'No connection, so it isn’t saved yet. Tap Save again.';
     }
   });
   signal.addEventListener('abort',()=>panel.remove(),{once:true});
