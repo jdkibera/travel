@@ -108,12 +108,15 @@ function picture(url, alt, cls, eager = false) {
 
 function icon(kind) {
   const paths = {
+    plus:'M12 5v14M5 12h14',
+    story:'M3 5q5-1.500 9 1.500 4-3 9-1.500v14q-5-1.500-9 1.500-4-3-9-1.500zM12 6.500v14',
     review:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 7v6m0 3v.3',
     bookbot:'M3 7.500h18v3a1.800 1.800 0 0 0 0 3.600v3H3v-3a1.800 1.800 0 0 0 0-3.600zM14.500 8v1.800M14.500 11.500v1.600M14.500 14.800v1.800',
     plan:'M4 5h16v16H4zM4 9.500h16M8 2.500v4M16 2.500v4M12 11.600l1.200 2.400 2.600.4-1.900 1.800.5 2.600-2.400-1.200-2.400 1.200.5-2.600-1.900-1.800 2.600-.4z',
     packing:'M9.500 6V2.500h5V6M7.500 6h9A1.500 1.500 0 0 1 18 7.500v11a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 6 18.500v-11A1.500 1.500 0 0 1 7.500 6zM8.500 20v1.800M15.500 20v1.800M9 13l2.200 2.200L15.200 11',
     foldedMap:'M2 6 9 3l6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15',
     workbook:'M7 3h14v18H7v-4M7 3v4M2 7h11v10H2zM5.5 10l4 4m0-4-4 4M13 8h8M13 12h8M13 16h8M17 8v8',
+    mail:'M3 5h18v14H3zM3 6l9 7 9-7',
     print:'M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM18 11h1',
     refresh:'M21 4v6h-6M3 20v-6h6M21 10A9.2 9.2 0 0 0 4.1 7M3 14a9.2 9.2 0 0 0 16.9 3',
     copy:'M8 8h12v13H8z M5 16H3V3h12v2',
@@ -1329,7 +1332,7 @@ function guidePage(source) {
     const actions=dayActions(e=>overlay.open('map',e.currentTarget),e=>overlay.open('stays',e.currentTarget));
     const row=dayHeader(d,()=>select(i===selected?null:i),
       kind=>kind==='share'?inviteForDay(address(i)):copyDay(d,address(i),notify),select,actions);
-    if(tripWindow())show(row.root.querySelector('.day-markers'),true).append(button('day-marker day-map',[icon('plan'),planOn()?'Plan this day':'Map & places'],e=>overlay.open('map',e.currentTarget)));
+    if(tripWindow())show(row.root.querySelector('.day-markers'),true).append(button('day-marker day-map',[icon('plan'),planOn()?'Plan this day':'Map & places'],e=>overlay.open('map',e.currentTarget)),planOn()?attr(button('day-marker day-add',[icon('plus'),'Add'],()=>addToDay(d)),{'aria-label':'Add to '+formatDay(d.date)}):'');
     const previous=days[i-1]?.locations ?? [];
     row.root.classList.toggle('transition',d.locations.some(area=>!previous.includes(area)));
     return row;
@@ -1610,10 +1613,10 @@ function gmailPermission() {
 // One person can have both a direct invitation and an all-trips invitation.
 // Preserve each status and count the person only once if either is accepted.
 let viewerRevision=0;
-async function sharingRoster(scope,signal) {
-  const badge=scope===requested && document.querySelector('.access-count');
+async function sharingRoster(scope,signal,story=false) {
+  const badge=!story && scope===requested && document.querySelector('.access-count');
   const revision=badge && ++viewerRevision;
-  const {managers,people,today,defaultThrough,everyone}=await accessRequest('people',{scope},signal);
+  const {managers,people,today,defaultThrough,everyone}=await accessRequest('people',{scope,...(story?{story}:{})},signal);
   const guests=new Map();
   for(const grant of people) {
     if(managers.includes(grant.email))continue;
@@ -1647,25 +1650,26 @@ function grantLabel(label,grant) {
     until?(grant.accessExpired?' · Ended ':' · Through ')+until:'');
 }
 
-function sharing(scope,day='') {
+// A story is shared apart from its trip: always one trip, always for some weeks, and it opens nothing else.
+function sharing(scope,day='',story=false) {
   if(!account?.manager || document.querySelector('.access-share'))return;
   const all=scope==='*';
   const destination=all?siteTitle:document.querySelector('header.hero h1')?.textContent||'This trip';
-  const header=attr(el('h2','',all?'Share all trips':'Share this trip'),{id:'access-title'});
+  const header=attr(el('h2','',all?'Share all trips':story?'Email this story':'Share this trip'),{id:'access-title'});
   const dialog=attr(el('dialog','access-share'),{'aria-labelledby':'access-title'});
   const close=crossButton('','Close',()=>dialog.close());
   const choice=el('p','access-destination',destination);
   const date=day && document.querySelector('time[datetime="'+day+'"]')?.textContent;
   const label=date || (day && day.replace(/^([a-z])([a-z]+)([0-9]+)$/,(_,a,b,d)=>a.toUpperCase()+b+' '+d));
-  const description=all?'':day?'The link opens '+label+' and gives access to the entire trip. Booking codes stay private.':
+  const description=all?'':story?'Sends a picture and a few lines, with a link to the story: its photos, captions and routes. The itinerary, bookings and packing stay private.':day?'The link opens '+label+' and gives access to the entire trip. Booking codes stay private.':
     'Includes the whole trip and its packing list. Booking codes stay private.';
   const email=attr(el('input'),{type:'email',autocomplete:'off',required:'',maxlength:254,
     placeholder:'Google account email','aria-label':'Google account email'});
-  const send=attr(el('button','access-send','Send invite'),{type:'submit'});
+  const send=attr(el('button','access-send',story?'Send story':'Send invite'),{type:'submit'});
   const form=el('form','invite-form',email,send);
-  const through=all?null:attr(el('input','access-date'),{type:'date',required:'','aria-label':'Access through'});
+  const through=all?null:story?attr(el('select','access-date'),{required:'','aria-label':'Open for'}):attr(el('input','access-date'),{type:'date',required:'','aria-label':'Access through'});
   const duration=all?el('p','access-ongoing','Access continues until you remove it.'):
-    el('label','access-duration','Access through',through,el('span','','Pacific time'));
+    el('label','access-duration',story?'Open for':'Access through',through,story?null:el('span','','Pacific time'));
   let datesReady=all;
   if(through)through.disabled=send.disabled=true;
   const senderNote=el('p','access-sender','Sent from '+account.email+' with your Gmail permission.');
@@ -1679,7 +1683,7 @@ function sharing(scope,day='') {
   const about=el('p','access-description',description);
   dialog.append(el('div','dialog-head',header,close),choice,about,
     duration,form,senderNote,status,el('h3','','People with access',summary),list);
-  if(!all)dialog.append(openSite);
+  if(!all&&!story)dialog.append(openSite);
   let busy=false;
   let mailReady=Boolean(window.google?.accounts?.oauth2?.initTokenClient);
   if(!mailReady) {
@@ -1713,11 +1717,12 @@ function sharing(scope,day='') {
   let revision=0;
   async function sync() {
     const current=++revision;
-    const {managers,guests,total,today,defaultThrough,everyone}=await sharingRoster(scope,guideLife.signal);
+    const {managers,guests,total,today,defaultThrough,everyone}=await sharingRoster(scope,guideLife.signal,story);
     if(current!==revision || !dialog.open)return;
     if(all)about.textContent='Opens '+everyone.join(', ')+'. Any other trip is shared from its own page. Booking codes stay private.';
     if(through) {
       if(!today)throw Error('Missing access dates');
+      if(story&&!through.length)through.append(...[2,4,8].map(n=>{const end=new Date(Date.parse(today)+n*7*864e5).toISOString().slice(0,10);return new Option(n+' weeks, until '+formatDay(end),end)}));
       through.min=today;
       through.defaultValue=defaultThrough||'';
       if(!datesReady || !through.value || through.value<today)through.value=through.defaultValue;
@@ -1736,14 +1741,14 @@ function sharing(scope,day='') {
         await run('revoke',mail);
       }),{'aria-label':'Remove '+mail+' from '+(all?'all trips':'this trip')});
       const labels=[];
-      if(direct)labels.push(grantLabel(all?'All trips':'This trip',direct));
+      if(direct)labels.push(grantLabel(all?'All trips':story?'This story':'This trip',direct));
       if(inherited)labels.push(grantLabel('Via all trips',inherited));
       const row=person(mail,labels,direct?remove:null);
       if(direct?.expired) {
         row.querySelector('div').append(button('text-link access-resend',direct.accessExpired?'Invite again':'Resend',()=>{
           if(all)return run('invite',mail);
           email.value=mail;
-          through.value=direct.through>=today?direct.through:through.defaultValue;
+          through.value=!story&&direct.through>=today?direct.through:through.defaultValue;
           status.textContent='Check the date, then send the invitation.';
           through.focus();
         }));
@@ -1758,7 +1763,7 @@ function sharing(scope,day='') {
     send.disabled=email.disabled=true;
     status.textContent=action==='invite'?'Waiting for Gmail permission…':'Updating access…';
     try {
-      const data={scope,email:mail,day,...dates};
+      const data={scope,email:mail,...(story?{story}:{day}),...dates};
       if(action==='invite'){
         if(through)data.through=through.value;
         data.gmailToken=await gmailPermission();
@@ -1771,13 +1776,13 @@ function sharing(scope,day='') {
         email.value='';
         if(through)through.value=through.defaultValue;
       }
-      status.textContent=action==='invite'?'Invitation sent to '+mail+'.':'Access updated for '+mail+'.';
+      status.textContent=action==='invite'?(story?'Story':'Invitation')+' sent to '+mail+'.':'Access updated for '+mail+'.';
       try { await sync() }
       catch { status.textContent+=' Reopen sharing to refresh the list.' }
     } catch(e) {
       if(e.status===401 || e.status===403) return invalidate();
       if(e.reason==='invalid_date') {
-        status.textContent='Choose today or a later date in Pacific time.';
+        status.textContent=story?'A story can stay open for up to 8 weeks.':'Choose today or a later date in Pacific time.';
         return;
       }
       if(e.status===409 && e.reason==='sharing_changed') {
@@ -2676,9 +2681,9 @@ function movingTime(text) {
   return h?h+'h '+String(m).padStart(2,'0')+'m':m+'m '+String(s).padStart(2,'0')+'s';
 }
 // The streets under a recorded route, placed by the same scale as its line. They load when the map comes into view.
-function routeStreets(r) {
+function routeStreets(r,wide=false) {
   const node=svgNode('g',{class:'trace-streets','aria-hidden':'true'}),[lat,lon,scale,cos]=r.box;
-  const zoom=Math.max(1,Math.min(19,Math.ceil(Math.log2(360*cos*scale/200)))),n=2**zoom;
+  const zoom=Math.max(1,Math.min(19,Math.ceil(Math.log2(360*cos*scale/(wide?80:200))))),n=2**zoom;
   const column=x=>(lon+(x-130)/(cos*scale)+180)/360*n;
   const row=y=>{const a=(lat-(y-70)/scale)*Math.PI/180;return (1-Math.asinh(Math.tan(a))/Math.PI)/2*n};
   const left=i=>130+(i/n*360-180-lon)*cos*scale,top=j=>70-(Math.atan(Math.sinh(Math.PI*(1-2*j/n)))*180/Math.PI-lat)*scale;
@@ -2703,7 +2708,7 @@ function routeDrop(r) {
   });
   return drop;
 }
-function routeCard(r,plan) {
+function routeCard(r,plan,wide=false) {
   const pts=r.samples,first=pts[0],last=pts[pts.length-1];
   const feet=n=>n.toLocaleString('en-US')+' ft';
   const line=(a,b)=>'M'+pts.map(p=>p[a]+','+p[b]).join(' ');
@@ -2723,7 +2728,7 @@ function routeCard(r,plan) {
   draw();
   const stat=(value,name)=>el('div','',el('strong','',value),el('small','',name));
   const north=svgNode('text',{x:243,y:17,'text-anchor':'middle'},'N');
-  const streets=r.box?routeStreets(r):null,course=line(0,1);
+  const streets=r.box?routeStreets(r,wide):null,course=line(0,1);
   const map=svgNode('svg',{viewBox:'0 0 260 140',role:'img','aria-label':'Recorded route, north up, '+r.title},
     ...(streets?[streets.node,svgNode('path',{class:'trace-edge',d:course})]:[]),
     svgNode('path',{class:'trace-line',d:course}),svgNode('rect',{class:'trace-end',x:last[0]-4,y:last[1]-4,width:8,height:8}),pin,north);
@@ -2741,7 +2746,7 @@ function routeCard(r,plan) {
       el('table','',el('thead','',el('tr','',['Mile','Moving','Rise'].map(t=>el('th','',t)))),
         el('tbody','',r.splits.map(([miles,seconds,rise],i)=>el('tr','',el('td','',miles>.98&&miles<1.03?String(i+1):i+' + '+miles.toFixed(2)),
           el('td','',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')),el('td','',(rise>0?'+':'')+feet(rise))))))):null,
-    plan?el('details','route-splits',el('summary','','Original plan'),plan):null,r.own&&account?.manager?routeDrop(r):null);
+    plan?el('details','route-splits',el('summary','','Original plan'),plan):null,r.own&&!wide&&account?.manager?routeDrop(r):null);
 }
 // A past day on one map: its photos where they were taken, and the way that was recorded. The line comes from the route's own drawing.
 function routeLine(r) {
@@ -3563,8 +3568,8 @@ async function loadMemory(number,signal,data) {
     record=got.memory&&JSON.parse(got.memory.json);
     if((data.days?.[0]?.date||'')<=new Intl.DateTimeFormat('sv-SE').format(new Date()))photosTool({number},data.title);
   }
-  catch(err){if(!signal.aborted&&[401,403].includes(err.status))invalidate();return}
-  if(!record||signal.aborted)return;
+  catch(err){if(signal.aborted)return;storyWait(false);if([401,403].includes(err.status))invalidate();return}
+  if(!record)return storyWait(false);
   if(record.places)placePicturesReady(number,record.places,data);
   const days=new Map(agendaView(data,data.agenda).days.map(d=>[d.date,d]));
   for(const entry of document.querySelectorAll('.entry[data-date]')) {
@@ -3572,6 +3577,7 @@ async function loadMemory(number,signal,data) {
     if(!routes.length&&!photos.length)continue;
     weaveDay(entry,days.get(date),number,routes,photos,signal);
   }
+  if(data.days[0].date<=new Intl.DateTimeFormat('sv-SE').format(new Date()))storyTool(data,{...record,number});
 }
 // One copied day for every trip, made to be pasted into an email. It has the page's parts in the page's order.
 // Its pictures travel inside it, because the reader of an email is not signed in.
@@ -3801,7 +3807,99 @@ function weaveDay(entry,day,number,routes,photos,signal) {
   signal.addEventListener('abort',()=>watch.disconnect(),{once:true});
   fill();
 }
-function showTrip(t,s,signal) {
+// A past trip told as an article: the family's own words, the places, the pictures and the recorded routes, one chapter a day.
+// Everything comes from the same parts the day cards are made of. Nothing is written for the occasion.
+const storyPick=photos=>{
+  const good=photos.filter(p=>p.play||!p.video),told=good.filter(p=>p.caption),spread=(list,n)=>list.length<=n?list:Array.from({length:n},(_,i)=>list[Math.floor(i*list.length/n)]);
+  const first=new Set(spread(told,12));
+  if(first.size<6)for(const p of spread(good.filter(p=>!p.caption),6-first.size))first.add(p);
+  return first;
+};
+const storyPlace=e=>{
+  const url=(e.links||[]).find(l=>/website/i.test(l.text))?.url||e.url||e.links?.[0]?.url||'',name=e.name.replace(/^check in · /i,'').replace(/^(?:visit|gift|passport|breakfast|brunch|lunch|dinner|supper|drinks|walk|hike|tour|swim|drive|boat|sunset|sunrise|beach|pool|shopping|massage|private|guided|family|free|arrive|departure|tea|picnic|yoga|ski|lesson|explore|stroll|bike|game)\b(?! [A-Z]\S* (?:Hotel|House|Club))/i,w=>w.toLowerCase());
+  return url?attr(el('a','',name),{href:url,target:'_blank',rel:'noopener noreferrer'}):name;
+};
+const storyList=names=>names.flatMap((n,i)=>i?[i===names.length-1?' and ':', ',n]:[n]);
+// The day in a sentence or two, from its plan.
+function storyProse(day) {
+  const told=day.agenda.filter(e=>e.type==='Activity'&&e.date===day.date&&e.name!==day.title),by=new Map();
+  for(const e of told){const slot=dayPart(e,day.date)[0];by.set(slot,[...(by.get(slot)||[]),e])}
+  const said=[];
+  for(const [slot,list] of [...by].sort((a,b)=>planParts.indexOf(a[0])-planParts.indexOf(b[0]))){
+    const name=partName(slot),lead=activeReview.source.parts||name==='Anytime'?name==='Anytime'?'':name:'In the '+name.toLowerCase();
+    said.push([lead?lead+', ':'',...storyList(list.map(storyPlace)),'. ']);
+  }
+  const night=day.nights.filter(e=>e.date===day.date&&!/^check out\b/i.test(e.name));
+  if(night.length)said.push(['The night at ',...storyList(night.map(storyPlace)),'.']);
+  return said.length?el('p','',said.flat()):null;
+}
+function storyFigure(number,photos,p,cls='') {
+  const film=p.play,picture=film?tripFilm(number,p):attr(photoPicture(number,p,false),{loading:'lazy'});
+  const node=el('figure',cls,film?picture:attr(button('photo-open',picture,()=>photoViewer(number,photos,photos.indexOf(p))),{'aria-label':'Open photo'+(p.caption?': '+p.caption:'')}));
+  // A tall picture keeps its shape in the column. Only a wide one fills the page.
+  if(!film)picture.addEventListener('load',()=>{node.classList.add('seen');node.classList.toggle('tall',picture.naturalHeight>picture.naturalWidth*1.05)});
+  return node;
+}
+function storyView(data,record) {
+  const number=record.number,days=agendaView(data,data.agenda).days,root=attr(el('article','story'),{'aria-label':'The story of '+data.title});
+  const miles=record.routes.reduce((n,r)=>n+r.miles,0),facts=[data.dates.split(' · ').at(-1),record.photos.length?photoCount(record.photos):'',miles?Math.round(miles).toLocaleString('en-US')+' miles recorded':''].filter(Boolean);
+  // A count of flights and meals is no opening line. Words somebody wrote are.
+  root.append(el('header','story-top',data.intro&&!/\b(?:flights?|meals?|activit(?:y|ies))\b/i.test(data.intro)?el('p','story-dek',data.intro):null,el('p','story-facts',facts.join(' · '))));
+  let title='',opened=false;
+  for(const day of days) {
+    const photos=record.photos.filter(p=>p.date===day.date),routes=record.routes.filter(r=>r.date===day.date),parts=dayParts(day,routes,photos);
+    const rides=day.travel.filter(e=>/air|rail|boat|ferry/i.test(e.kind)&&e.date===day.date),prose=storyProse(day);
+    if(!photos.length&&!routes.length&&!prose&&!rides.length)continue;
+    // The picture that fills the page is the one the family said most about.
+    const chosen=storyPick(photos),key=photos.length>2?[...chosen].filter(p=>!p.play).sort((a,b)=>(b.caption||'').length-(a.caption||'').length)[0]:null;
+    const same=day.title===title;title=day.title;
+    const chapter=attr(el('section','story-day',el('header','',el('p','story-date',new Date(day.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})),same?null:el('h2','',day.title))),{'data-date':day.date,id:'story-'+day.date});
+    if(rides.length)chapter.append(el('p','story-ride',rides.map(e=>el('span','',e.name))));
+    // The large first letter belongs to the first paragraph long enough to hold it.
+    const text=node=>{if(!opened&&/^\p{L}/u.test(node.textContent)&&node.textContent.length>130){opened=true;node.classList.add('story-open')}chapter.append(node)};
+    if(prose)text(prose);
+    let pair=null;
+    for(const part of parts) {
+      if(part.route){pair=null;chapter.append(routeCard(part.route,null,true));continue}
+      if(!part.photos)continue;
+      for(const p of part.photos.filter(p=>chosen.has(p))) {
+        // Longer words are the article. Short ones stay under their picture.
+        const long=(p.caption||'').length>=70||(p.caption||'').includes('\n'),figure=storyFigure(number,photos,p,p===key?'story-full':'');
+        if(!long&&p.caption)figure.append(el('figcaption','',p.caption));
+        if(p===key||long||p.play){pair=null;chapter.append(figure);if(long)text(el('p','story-said',p.caption));continue}
+        if(pair?.childElementCount===1){pair.append(figure);pair=null}
+        else chapter.append(pair=el('div','story-pair',figure));
+      }
+    }
+    if(chosen.size<photos.length)chapter.append(el('p','story-all',button('text-link','See all '+photoCount(photos),()=>photoViewer(number,photos,0))));
+    root.append(chapter);
+  }
+  return root;
+}
+// A trip that is over opens as its story. The day cards are one tap away, and each has its own address.
+function storyTool(data,record) {
+  const {signal}=guideLife,base=new URL(data.root,location.origin),nav=document.querySelector('main>.filters'),itinerary=document.querySelector('.itinerary');
+  if(!nav||!itinerary||!record?.photos.length&&!record?.routes.length)return storyWait(false);
+  let story=null;
+  const word=el('span'),glyph=el('span','story-icon'),tool=attr(button('story-switch',[glyph,word],()=>{
+    const on=!document.body.classList.contains('story-on');
+    // A guest's story comes without the day cards, which are their own page.
+    if(!account.manager&&!on)return location.assign(new URL('days',base));
+    history.pushState(null,'',new URL(on?'story':'days',base));draw();scrollTo({top:0,behavior:'instant'});
+  }),{'data-action':'story'});
+  const draw=()=>{
+    const key=location.pathname.slice(base.pathname.length).replace(/\/$/,''),on=!!data.told||!location.hash&&(key==='story'||!key&&data.previous);
+    if(on&&!story){story=storyView(data,record);itinerary.before(story)}
+    document.body.classList.toggle('story-on',on);if(story)show(story,on);
+    word.textContent=on?'Days':'Story';glyph.replaceChildren(icon(on?'plan':'story'));storyWait(false);dispatchEvent(new Event('scroll'));
+  };
+  nav.querySelector('.toolbar').prepend(...(data.told?[]:[tool]),...(account.manager?[attr(button('story-mail',[icon('mail'),'Email'],()=>sharing(requested,'',true)),{'data-action':'story-mail','aria-label':'Email this story'})]:[]));
+  listenInGuide(window,'popstate',draw);
+  signal.addEventListener('abort',()=>document.body.classList.remove('story-on','story-wait'),{once:true});
+  draw();
+}
+const storyWait=yes=>document.body.classList.toggle('story-wait',yes);
+function showTrip(t,s,signal,memory) {
   const data=tripModel(t,s);
   guidePage(data);
   frameCover(s);
@@ -3810,7 +3908,9 @@ function showTrip(t,s,signal) {
   accessBar();
   document.body.classList.toggle('plan-on',tripWindow());
   drawReviews();
+  if(memory){data.told=!account.trips.includes(t.slug);document.body.classList.toggle('story-only',data.told);storyTool(data,{...memory,number:t.number});return}
   if(!account.manager)return;
+  if(data.previous&&!location.hash&&/^\/travel\/[^/]+\/(?:story\/?)?$/.test(location.pathname))storyWait(true);
   bookingsIn=loadBookings(t.guideScope,signal,data);
   loadMemory(t.number,signal,data);
 }
@@ -3902,23 +4002,36 @@ async function steady(send,signal,waiting){
     catch(error){if(signal.aborted||error.status||!pause||Date.now()-begun>40000)throw error;waiting();await new Promise(done=>setTimeout(done,pause))}
   }
 }
-// Change a plan in place: its name, day, times, address and notes. Bookings are changed in BookBot.
+// Something new on one day, from that day.
+function addToDay(d) {
+  const {source}=activeReview,scope=source.scope,{signal}=guideLife;
+  planEditor({row:{name:'',type:'Activity',kind:'Do',date:d.date,day:d.date,town:d.locations.at(-1)||''},scope,days:source.days.map(x=>x.date),
+    look:q=>accessRequest('ri/plan',{scope,look:q},signal),save:m=>accessRequest('ri/plan',{scope,...m},signal),
+    done:()=>navigate(new URL(location.pathname,location.origin),false)});
+}
+// What a place on Google Maps would be in a plan.
+const placeGroup=p=>/\bhotel|\binn\b|resort|lodging|hostel|guest ?house|bed & breakfast/i.test(p.kind)?'Hotels':/restaurant|caf[eé]|coffee|\bbar\b|bistro|bakery|pizz|grill|diner|brasserie|food|ice cream|tavern|\bpub\b/i.test(p.kind)?'Dinner':lookWords.find(([,words])=>words.test(p.kind+' '+p.name))?.[0]||'Sights';
+// Change a plan in place, or add one: its name, day, times, address and notes. Bookings are changed in BookBot.
 function planEditor({row,scope,days,look,save,done}) {
   const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'status'});
   const input=(value,rest)=>{const n=attr(el('input'),{autocomplete:'off',...rest});n.value=value||'';return n};
-  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||'',book:!!row.book,reference:row.contact?.reference||'',phone:row.contact?.phone||'',email:row.contact?.email||''};
+  const fresh=!row.id,own=fresh?'own-'+[...crypto.getRandomValues(new Uint8Array(8))].map(n=>n.toString(16).padStart(2,'0')).join(''):row.id;
+  const first={name:row.name,day:fresh?'':row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||'',book:!!row.book,reference:row.contact?.reference||'',phone:row.contact?.phone||'',email:row.contact?.email||''};
   const name=input(first.name,{maxlength:80,required:''}),day=el('select'),start=input(first.start,{type:'time'}),end=input(first.end,{type:'time'});
   const address=input(first.address,{maxlength:200}),notes=attr(el('textarea'),{maxlength:1500,rows:3}),found=el('div','edit-found');
   notes.value=first.notes;
   // Where it stands. Pending and Booked are bookings, so they have room for a code and a way to reach the place.
-  const stay=row.type==='Lodging'||row.tab==='stay',reference=input(first.reference,{maxlength:80}),phone=input(first.phone,{type:'tel',maxlength:40}),email=input(first.email,{type:'email',maxlength:120}),until=el('select');
-  until.append(new Option('Pick a day',''),...days.map(d=>new Option(formatDay(d),d)));until.value=row.endDate>first.day?row.endDate:'';
+  const sort=el('select');sort.append(...[['do','See & do'],['eat','Eat'],['stay','Stay']].map(([key,label])=>attr(el('optgroup','',planGroups[key].map(g=>new Option(g,g))),{label})));
+  const tabNow=()=>Object.keys(planGroups).find(k=>planGroups[k].includes(sort.value)),stay=()=>fresh?tabNow()==='stay':row.type==='Lodging'||row.tab==='stay';
+  const reference=input(first.reference,{maxlength:80}),phone=input(first.phone,{type:'tel',maxlength:40}),email=input(first.email,{type:'email',maxlength:120}),until=el('select');
+  until.append(new Option('Pick a day',''),...days.map(d=>new Option(formatDay(d),d)));until.value=!fresh&&row.endDate>first.day?row.endDate:'';
   let stands=first.book?'Pending':'Planned';
   const states=['Planned','Pending','Booked'].map(s=>button('is-'+s.toLowerCase(),s,()=>{stands=s;show_()}));
-  const more=el('div','edit-more',el('label','','Confirmation code',reference),el('label','','Phone',phone),el('label','','Email',email),stay?el('label','edit-until','Check out',until):null);
-  const show_=()=>{for(const n of states)n.setAttribute('aria-pressed',String(n.textContent===stands));show(more,stands!=='Planned');heading.textContent=stands==='Planned'?'Edit plan':'Edit booking'};
+  const more=el('div','edit-more',el('label','','Confirmation code',reference),el('label','','Phone',phone),el('label','','Email',email),el('label','edit-until','Check out',until));
+  sort.addEventListener('change',()=>show_());
+  const show_=()=>{for(const n of states)n.setAttribute('aria-pressed',String(n.textContent===stands));show(more,stands!=='Planned');show(until.parentNode,stay());heading.textContent=(fresh?'Add ':'Edit ')+(stands==='Planned'?fresh?'to '+formatDay(row.day):'plan':'booking')};
   const heading=attr(el('h2'),{id:'edit-heading'});
-  day.append(new Option('No day yet',''),...days.map(d=>new Option(formatDay(d),d)));day.value=first.day;
+  day.append(new Option('No day yet',''),...days.map(d=>new Option(formatDay(d),d)));day.value=row.day||'';
   // The part of the day, for a plan without an hour. An hour decides the part by itself.
   const slotOf=()=>start.value?partAt(start.value):slot,said1=dayPart({...row,date:first.day||'-',start:'',end:'',endDate:''},first.day||'-')[0];
   let slot=first.start?partAt(first.start):said1;
@@ -3933,14 +4046,14 @@ function planEditor({row,scope,days,look,save,done}) {
   let place=null;
   address.addEventListener('input',()=>{place=null});
   const find=button('edit-look','Look up',async()=>{
-    const q=(address.value.trim()&&address.value.trim()!==first.address?address.value:name.value).trim();
+    const q=(!fresh&&address.value.trim()&&address.value.trim()!==first.address?address.value:name.value).trim();
     if(!q)return;
     find.disabled=true;found.replaceChildren(el('p','','Looking up '+q+'…'));
     try{
       const {places}=await look({q:q.slice(0,80),town:row.town||''});
       if(!panel.open)return;
       found.replaceChildren(...(places.length?places.map((p,i)=>button('edit-match',[el('b','',p.name),el('small','',[placeFacts(p),p.address].filter(Boolean).join(' · '))],()=>{
-        place={q:q.slice(0,80),town:row.town||'',pick:i};address.value=p.address;found.replaceChildren(el('p','',p.name+' is on the map once you save.'));
+        place={q:q.slice(0,80),town:row.town||'',pick:i};address.value=p.address;if(fresh){name.value=first.name=p.name;sort.value=placeGroup(p);show_()}found.replaceChildren(el('p','',p.name+' is on the map once you save.'));
       })):[el('p','','No match on Google Maps.')]));
     }catch(error){
       if(signal.aborted)return;
@@ -3964,8 +4077,8 @@ function planEditor({row,scope,days,look,save,done}) {
       drop.disabled=go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it in Booking.':'That didn’t save. Try again.';
     }
   });
-  const form=el('form','edit-form',el('label','','Name',name),el('div','edit-status',el('span','','Status'),attr(el('div','edit-parts',states),{role:'group','aria-label':'Status'})),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
-    el('div','edit-where',el('label','','Address',address),look?find:null),found,more,el('label','','Notes',notes),el('div','edit-go',drop,said,go));
+  const form=el('form','edit-form',fresh?el('div','edit-where',el('label','','Name',name),look?find:null):el('label','','Name',name),fresh?found:null,fresh?el('label','','Type',sort):null,el('div','edit-status',el('span','','Status'),attr(el('div','edit-parts',states),{role:'group','aria-label':'Status'})),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
+    fresh?el('label','','Address',address):el('div','edit-where',el('label','','Address',address),look?find:null),fresh?null:found,more,el('label','','Notes',notes),el('div','edit-go',fresh?el('span'):drop,said,go));
   // The form explains itself. Safari's own check can refuse a form whose boxes are all fine.
   form.noValidate=true;show_();
   const panel=attr(el('dialog','plan-edit',el('header','',heading,crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'edit-heading'});
@@ -3979,18 +4092,20 @@ function planEditor({row,scope,days,look,save,done}) {
     if(now.book&&!now.day){said.textContent='Pick a day first.';day.focus();return}
     if(now.phone&&!/^[+()\d][\d ()./+-]{4,}(?:(?:x|ext\.?) ?\d+)?$/.test(now.phone)){said.textContent='Check the phone.';phone.focus();return}
     if(now.email&&!/^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(now.email)){said.textContent='Check the email.';email.focus();return}
-    if(stands==='Booked'&&stay&&!(until.value>now.day)){said.textContent='Pick the day you check out.';until.focus();return}
-    if(stands==='Booked'&&!stay&&!now.start){said.textContent='A booking needs a start time.';start.focus();return}
+    if(stands==='Booked'&&stay()&&!(until.value>now.day)){said.textContent='Pick the day you check out.';until.focus();return}
+    if(stands==='Booked'&&!stay()&&!now.start){said.textContent='A booking needs a start time.';start.focus();return}
+    if(fresh&&!place)first.name=now.name;
     const edit=Object.fromEntries(['name','start','end','address','notes','reference','phone','email'].filter(k=>now[k]!==first[k]&&!(k==='address'&&place)).map(k=>[k,now[k]]));
     const set={...(Object.keys(edit).length?{edit}:{}),...(now.day!==first.day?{day:now.day,star:true}:{}),...(now.day&&!now.start&&slot!==(first.start?said1:was)?{part:slot}:{}),...(now.book!==first.book?{book:now.book}:{})};
     if(set.part)now.part=set.part;
-    if(!place&&!Object.keys(set).length&&stands!=='Booked')return panel.close();
+    if(!fresh&&!place&&!Object.keys(set).length&&stands!=='Booked')return panel.close();
     go.disabled=true;said.textContent='Saving…';
     try{
       const again=()=>{said.textContent='No connection. Trying again…'};
-      const got=place?await steady(()=>save({id:row.id,place,keep:true}),signal,again):null;
-      if(Object.keys(set).length)await steady(()=>save({id:row.id,set}),signal,again);
-      if(stands==='Booked'){await steady(()=>save({id:row.id,booked:true,...(stay?{until:until.value}:{})}).catch(error=>{if(error.status!==409||error.said)throw error}),signal,again);now.booked=true}
+      // One request adds it with everything typed. Its name in the record is chosen here, so sending it twice still adds it once.
+      const got=fresh?await steady(()=>save({id:own,add:{name:now.name,tab:tabNow(),group:sort.value,town:row.town||'',about:''},...(place?{place}:{}),set:{star:true,...set}}),signal,again):place?await steady(()=>save({id:row.id,place,keep:true}),signal,again):null;
+      if(!fresh&&Object.keys(set).length)await steady(()=>save({id:row.id,set}),signal,again);
+      if(stands==='Booked'){await steady(()=>save({id:own,booked:true,...(stay()?{until:until.value}:{})}).catch(error=>{if(error.status!==409||error.said)throw error}),signal,again);now.booked=true}
       if(signal.aborted)return;
       panel.close();done(now,got);
     }catch(error){
@@ -4473,7 +4588,7 @@ function dateStrip(data) {
   if(!nav||!itinerary||data.days.length<2)return;
   const {signal}=stripWatch=new AbortController();
   guideLife.signal.addEventListener('abort',()=>stripWatch?.abort(),{once:true,signal});
-  const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),entry=date=>document.getElementById('day-'+date);
+  const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),told=()=>document.body.classList.contains('story-on'),entry=date=>document.getElementById((told()?'story-':'day-')+date);
   const row=el('div','date-row'),strip=attr(el('nav','date-strip',row),{'aria-label':'Days'}),buttons=new Map();
   let month='';
   for(const d of data.days) {
@@ -4495,7 +4610,7 @@ function dateStrip(data) {
   const seen=()=>{
     const line=strip.getBoundingClientRect().bottom+24;
     let now='';
-    for(const node of itinerary.querySelectorAll('.entry:not([hidden])')) {
+    for(const node of told()?document.querySelectorAll('.story-day'):itinerary.querySelectorAll('.entry:not([hidden])')) {
       if(now&&node.getBoundingClientRect().top>line)break;
       now=node.dataset.date;
     }
@@ -4527,7 +4642,7 @@ function dateStrip(data) {
   let queued=0;
   addEventListener('scroll',()=>{queued||=requestAnimationFrame(()=>{queued=0;if(!signal.aborted)mark()})},{passive:true,signal});
   const grow=new ResizeObserver(settle);
-  grow.observe(itinerary);
+  grow.observe(itinerary.parentNode);
   signal.addEventListener('abort',()=>{grow.disconnect();clearTimeout(timer)},{once:true});
   const open=itinerary.querySelector('.entry.expanded');
   if(document.querySelector('dialog[open]'))mark();
@@ -4902,7 +5017,10 @@ function allTripsPage(main,trips,signal) {
 // What a page needs from the server: the list of trips, or one trip. A guest is answered with the trips shared with them.
 async function askPage(scope,signal) {
   let page;
-  if(!account.manager)page=await accessRequest('model',{scope},signal);
+  // A story sent to a guest opens by itself. Someone who has the trip too reads the story at its own address.
+  const told=!account.manager&&(account.stories||[]).includes(scope)&&(!account.trips.includes(scope)||/\/story\/?$/.test(location.pathname));
+  if(told)page=await accessRequest('story',{scope},signal);
+  else if(!account.manager)page=await accessRequest('model',{scope},signal);
   else if(scope==='*')page={kind:'home',...await accessRequest('ri/trips',{},signal)};
   else{
     const got=await accessRequest('ri/trips',{slug:scope},signal),trip=got.trips.find(t=>t.slug===scope);
@@ -4951,7 +5069,7 @@ function render(scope,payload) {
     history.replaceState(history.state,'',normalized+location.search+location.hash);
   }
   const {trip,sheet,cover}=payload;
-  showTrip(trip,cover?{...sheet,license:null,licenseUrl:null,photoPosition:null,...cover}:sheet,signal);
+  showTrip(trip,cover?{...sheet,license:null,licenseUrl:null,photoPosition:null,...cover}:sheet,signal,payload.memory);
 }
 
 function sameAccount(state) {
@@ -5038,7 +5156,7 @@ async function view() {
       checkedAt=Date.now();
       // A manager sees every trip, so a new one changes nothing about their access.
       if(!sameAccount(state) ||
-        !state.manager&&JSON.stringify(state.trips)!==JSON.stringify(account.trips)) invalidate();
+        !state.manager&&JSON.stringify([state.trips,state.stories])!==JSON.stringify([account.trips,account.stories])) invalidate();
     } catch(e) {
       if(e.status===401||e.status===403) invalidate();
       else if(Date.now()-checkedAt>60000) retry('Reconnect to confirm you still have access.');
