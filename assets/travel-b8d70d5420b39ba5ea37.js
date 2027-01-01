@@ -1613,8 +1613,9 @@ function gmailPermission() {
 // One person can have both a direct invitation and an all-trips invitation.
 // Preserve each status and count the person only once if either is accepted.
 let viewerRevision=0;
+const inMemory=()=>document.body.classList.contains('story-on');
 async function sharingRoster(scope,signal,story=false) {
-  const badge=!story && scope===requested && document.querySelector('.access-count');
+  const badge=story===inMemory() && scope===requested && document.querySelector('.access-count');
   const revision=badge && ++viewerRevision;
   const {managers,people,today,defaultThrough,everyone}=await accessRequest('people',{scope,...(story?{story}:{})},signal);
   const guests=new Map();
@@ -1629,16 +1630,17 @@ async function sharingRoster(scope,signal,story=false) {
   if(badge?.isConnected && revision===viewerRevision) {
     badge.textContent=String(viewers);
     badge.hidden=false;
-    badge.parentElement.setAttribute('aria-label','Share trip, '+total);
+    badge.parentElement.setAttribute('aria-label',(story?'Share memory, ':'Share trip, ')+total);
     badge.parentElement.title=total+' with accepted access';
   }
   return {managers,guests,total,today,defaultThrough,everyone};
 }
 
 function refreshViewerCount() {
-  if(document.querySelector('.access-count')) {
+  // A past trip is shared by its memory alone, so its own page has no one to count.
+  if(document.querySelector(inMemory()?'.access-count':'.access-people:not(.memory-only) .access-count')) {
     // Leave sharing available if the optional count cannot be fetched.
-    sharingRoster(requested,guideLife.signal).catch(()=>{});
+    sharingRoster(requested,guideLife.signal,inMemory()).catch(()=>{});
   }
 }
 
@@ -2433,7 +2435,7 @@ function peek(cls,trigger,panel) {
   return wrap;
 }
 function accessBar() {
-  const manage=account.manager&&(requested==='*'||!activeReview?.source.previous)?attr(button('access-people',icon('share'),()=>sharing(requested)),{'aria-label':requested==='*'?'Share all trips':'Share trip',title:requested==='*'?'Share all trips':'Share trip'}):null;
+  const manage=account.manager?attr(button('access-people'+(requested!=='*'&&activeReview?.source.previous?' memory-only':''),icon('share'),()=>sharing(requested,'',inMemory())),{'aria-label':requested==='*'?'Share all trips':'Share trip',title:requested==='*'?'Share all trips':'Share trip'}):null;
   if(manage && requested!=='*')manage.append(attr(el('span','access-count'),{hidden:'','aria-hidden':'true'}));
   const bar=el('div','access-bar',manage,peek('access-me',attr(button('access-account',account.email[0].toUpperCase(),()=>{}),{'aria-label':'Signed in as '+account.email}),el('span','access-who',el('span','',account.email),crossButton('access-out','Sign out',logout))));
   const hero=document.querySelector('header.hero');
@@ -2993,6 +2995,8 @@ function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},ope
     if(!frame||e.origin!==location.origin||e.source!==frame.contentWindow||typeof e.data?.desk!=='string')return;
     if(e.data.desk==='ready')side.querySelector('.booking-wait')?.remove();
     if(e.data.desk==='changed')changed=true;
+    // What waits is counted again after every decision.
+    if(e.data.desk==='waiting'&&Number.isInteger(e.data.n)){const left=host.querySelector('.booking-review');if(left){left.hidden=!e.data.n;left.firstChild.textContent=e.data.n}}
     if(e.data.desk==='close')host.close();
     if(e.data.desk==='plan'){edit=e.data.id;host.close()}
     if(e.data.desk==='change'){
@@ -3283,7 +3287,7 @@ function tripsMenu(opener) {
     // The year stands above, so a name need not end with it.
     const short=(name,year)=>name.replace(new RegExp('(?:\\s*[·,:]\\s*|\\s+)(?:(?:January|February|March|April|May|June|July|August|September|October|November|December|Spring|Summer|Autumn|Fall|Winter)\\s+)?'+year+'$'),'')||name;
     body.replaceChildren(el('div','trips-years',[...years].map(([year,list])=>el('section','',el('h3','',year,el('small','',String(list.length))),el('ul','',list.map(({href,name,t})=>{
-      const mark=t.research&&t.end>=today?'Research':t.end<today?'':t.start<=today?'Now':'Upcoming',a=link([attr(el('span','trips-name',short(name,year),mark?' ':null,mark?el('span','trips-mark '+mark.toLowerCase(),mark):null),{title:name}),t?el('span','trips-when',tripDate(t.start,false)):null].filter(Boolean),href,'menu-trip');
+      const mark=t.research&&t.end>=today?'Research':t.end<today?'':t.start<=today?'Now':'Upcoming',a=link([attr(el('span','trips-name',short(name,year),mark?' ':null,mark?el('span','trips-mark '+mark.toLowerCase(),mark):null),{title:name}),t?el('span','trips-when',tripDate(t.start,false)):null].filter(Boolean),inMemory()&&t&&t.start<=today?href.replace(/\/?$/,'/memory'):href,'menu-trip');
       if(href.split('/')[2]===here)a.setAttribute('aria-current','page');
       return el('li','',a);
     }))))));
@@ -3605,7 +3609,7 @@ async function loadMemory(number,signal,data) {
     if((data.days?.[0]?.date||'')<=new Intl.DateTimeFormat('sv-SE').format(new Date()))photosTool({number},data.title);
   }
   catch(err){if(signal.aborted)return;storyWait(false);if([401,403].includes(err.status))invalidate();return}
-  if(!record)return storyWait(false);
+  if(!record)return storyNone(data);
   if(record.places)placePicturesReady(number,record.places,data);
   const days=new Map(agendaView(data,data.agenda).days.map(d=>[d.date,d]));
   for(const entry of document.querySelectorAll('.entry[data-date]')) {
@@ -3614,6 +3618,7 @@ async function loadMemory(number,signal,data) {
     weaveDay(entry,days.get(date),number,routes,photos,signal);
   }
   if(data.days[0].date<=new Intl.DateTimeFormat('sv-SE').format(new Date()))storyTool(data,{...record,number});
+  else storyNone(data);
 }
 // One copied day for every trip, made to be pasted into an email. It has the page's parts in the page's order.
 // Its pictures travel inside it, because the reader of an email is not signed in.
@@ -3880,8 +3885,9 @@ function storyView(data,record) {
   const number=record.number,now=new Date().toLocaleDateString('en-CA'),days=agendaView(data,data.agenda).days.filter(d=>d.date<=now),root=attr(el('article','story'),{'aria-label':'Memory of '+data.title});
   const miles=record.routes.reduce((n,r)=>n+r.miles,0),facts=[data.dates.split(' · ').at(-1),record.photos.length?photoCount(record.photos):'',miles?Math.round(miles).toLocaleString('en-US')+' miles recorded':''].filter(Boolean);
   // A count of flights and meals is no opening line. Words somebody wrote are.
-  root.append(el('header','story-top',data.intro&&!/\b(?:flights?|meals?|activit(?:y|ies))\b/i.test(data.intro)?el('p','story-dek',data.intro):null,el('p','story-facts',facts.join(' · '))));
-  let title='',opened=false;
+  const dek=(data.intro||'').split(/(?<=[.!?])\s+/).filter(s=>!/^(?:the|this) (?:record|itinerary)\b/i.test(s)).join(' ');
+  root.append(el('header','story-top',dek&&!/\b(?:flights?|meals?|activit(?:y|ies))\b/i.test(dek)?el('p','story-dek',dek):null,el('p','story-facts',facts.join(' · '))));
+  let title='',opened=false,side=false,turn=0;
   for(const day of days) {
     const photos=record.photos.filter(p=>p.date===day.date),routes=record.routes.filter(r=>r.date===day.date),parts=dayParts(day,routes,photos);
     const rides=day.travel.filter(e=>/air|rail|boat|ferry/i.test(e.kind)&&e.date===day.date),prose=storyProse(day);
@@ -3894,17 +3900,22 @@ function storyView(data,record) {
     // The large first letter belongs to the first paragraph long enough to hold it.
     const text=node=>{if(!opened&&/^\p{L}/u.test(node.textContent)&&node.textContent.length>130){opened=true;node.classList.add('story-open')}chapter.append(node)};
     if(prose)text(prose);
-    let pair=null;
+    // Laid out like a magazine: a picture on one side with its words on the other, then the other way round, then two side by side.
+    const quote=(words,cls='')=>el('blockquote','story-quote'+(words.length<=60?' short':words.length<=150?'':' long')+cls,words);
     for(const part of parts) {
-      if(part.route){pair=null;chapter.append(routeCard(part.route,null,true));continue}
-      if(!part.photos)continue;
-      for(const p of part.photos.filter(p=>chosen.has(p))) {
-        // Longer words are the article. Short ones stay under their picture.
-        const long=(p.caption||'').length>=70||(p.caption||'').includes('\n'),figure=storyFigure(number,photos,p,p===key?'story-full':'');
-        if(!long&&p.caption)figure.append(el('figcaption','',p.caption));
-        if(p===key||long||p.play){pair=null;chapter.append(figure);if(long)text(el('p','story-said',p.caption));continue}
-        if(pair?.childElementCount===1){pair.append(figure);pair=null}
-        else chapter.append(pair=el('div','story-pair',figure));
+      if(part.route){chapter.append(routeCard(part.route,null,true));continue}
+      const list=(part.photos||[]).filter(p=>chosen.has(p));
+      for(let i=0;i<list.length;i++) {
+        const p=list[i],next=list[i+1],words=p.caption||'',figure=storyFigure(number,photos,p,p===key?'story-full':'');
+        if(p===key||words.length>420){chapter.append(figure);if(words.length>150)text(el('p','story-said',words));else if(words)chapter.append(quote(words,' under'));continue}
+        const two=next&&next!==key&&!p.play&&!next.play&&(next.caption||'').length<=150&&words.length<=150;
+        if(two&&(words?turn%3===2:!next.caption)){
+          const other=storyFigure(number,photos,next);
+          for(const [f,x] of [[figure,p],[other,next]])if(x.caption)f.append(el('figcaption','',x.caption));
+          chapter.append(el('div','story-pair',figure,other));turn++;i++;continue;
+        }
+        chapter.append(el('div','story-spread'+(side?' flip':'')+(words?'':' alone'),figure,words?quote(words):null));
+        side=!side;if(words)turn++;
       }
     }
     if(chosen.size<photos.length)chapter.append(el('p','story-all',button('text-link','See all '+photoCount(photos),()=>photoViewer(number,photos,0))));
@@ -3912,32 +3923,47 @@ function storyView(data,record) {
   }
   return root;
 }
+// The two ways to see a trip, in its header: the trip itself and the memory of it.
+function viewSwitch(turnTo) {
+  const pair=[['Trip',false],['Memory',true]].map(([word,on])=>[button('',word,()=>{if(inMemory()!==on)turnTo(on)}),on]);
+  document.querySelector('header.hero')?.append(attr(el('div','view-switch',pair.map(x=>x[0])),{role:'group','aria-label':'View'}));
+  const mark=now=>pair.forEach(([b,on])=>b.setAttribute('aria-pressed',String(on===now)));
+  mark(false);
+  return mark;
+}
 // A trip that is over opens as its story. The day cards are one tap away, and each has its own address.
 function storyTool(data,record) {
   const {signal}=guideLife,base=new URL(data.root,location.origin),nav=document.querySelector('main>.filters'),itinerary=document.querySelector('.itinerary');
-  if(!nav||!itinerary||!record?.photos.length&&!record?.routes.length)return storyWait(false);
+  if(!nav||!itinerary||!record?.photos.length&&!record?.routes.length) return storyNone(data);
   let story=null;
-  const word=el('span'),glyph=el('span','story-icon'),tool=attr(button('story-switch',[glyph,word],()=>{
-    const on=!document.body.classList.contains('story-on');
-    // A guest's story comes without the day cards, which are their own page.
-    if(!account.manager&&!on)return location.assign(new URL('days',base));
+  const turnTo=on=>{
+    // A guest's memory comes without the trip, which is its own page.
+    if(!account.manager)return on||location.assign(new URL('days',base));
     history.pushState(null,'',new URL(on?'memory':'days',base));draw();scrollTo({top:0,behavior:'instant'});
-  }),{'data-action':'story'});
+  };
+  const mark=data.told?()=>{}:viewSwitch(turnTo);
   const draw=()=>{
     const key=location.pathname.slice(base.pathname.length).replace(/\/$/,''),on=!!data.told||!location.hash&&(/^(?:memory|story)$/.test(key)||!key&&data.previous);
     if(on&&!story){story=storyView(data,record);itinerary.before(story)}
+    const was=inMemory();
     document.body.classList.toggle('story-on',on);if(story)show(story,on);
-    word.textContent=on?'Days':'Memory';glyph.replaceChildren(icon(on?'plan':'story'));storyWait(false);
+    mark(on);storyWait(false);
+    const share=document.querySelector('.access-people');
+    if(share){share.title=on?'Share memory':'Share trip';share.setAttribute('aria-label',share.title);if(was!==on){const n=share.querySelector('.access-count');if(n)n.hidden=true;refreshViewerCount()}}
     // A day still to come, or with nothing to tell, has no place in the memory.
     for(const day of document.querySelectorAll('.date-day'))day.disabled=on&&!document.getElementById('story-'+day.dataset.date);
     dispatchEvent(new Event('scroll'));
   };
-  nav.querySelector('.toolbar').prepend(...(data.told?[]:[tool]),...(account.manager?[attr(button('story-mail',[icon('mail'),'Email'],()=>sharing(requested,'',true)),{'data-action':'story-mail','aria-label':'Email this memory'})]:[]));
   listenInGuide(window,'popstate',draw);
   signal.addEventListener('abort',()=>document.body.classList.remove('story-on','story-wait'),{once:true});
   draw();
 }
 const storyWait=yes=>document.body.classList.toggle('story-wait',yes);
+// Nothing to tell yet: this is the trip, at the trip's address.
+function storyNone(data) {
+  if(/\/(?:memory|story)\/?$/.test(location.pathname))history.replaceState(null,'',data.root);
+  storyWait(false);
+}
 function showTrip(t,s,signal,memory) {
   const data=tripModel(t,s);
   guidePage(data);
@@ -3948,8 +3974,8 @@ function showTrip(t,s,signal,memory) {
   document.body.classList.toggle('plan-on',tripWindow());
   drawReviews();
   if(memory){data.told=!account.trips.includes(t.slug);document.body.classList.toggle('story-only',data.told);storyTool(data,{...memory,number:t.number});return}
-  if(!account.manager)return;
-  if(data.previous&&!location.hash&&/^\/travel\/[^/]+\/(?:story\/?)?$/.test(location.pathname))storyWait(true);
+  if(!account.manager){if(account.stories?.includes(t.slug))viewSwitch(()=>location.assign(data.root+'memory'));return}
+  if(data.previous&&!location.hash&&/^\/travel\/[^/]+\/(?:(?:memory|story)\/?)?$/.test(location.pathname))storyWait(true);
   bookingsIn=loadBookings(t.guideScope,signal,data);
   loadMemory(t.number,signal,data);
 }
