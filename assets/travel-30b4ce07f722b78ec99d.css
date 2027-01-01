@@ -895,19 +895,12 @@ dialog.book-dialog{width:min(96%,590px);color:#26394d;padding:0 clamp(16px,4vw,3
 /* Trip photos and recorded routes */
 @media screen{
 .panel.woven>:is(.wide,.notes,.columns,.night),.woven .told-by-stay{display:none}
-.entry.woven-day.expanded{background:#fff;box-shadow:none}
 .woven-day .panel.woven{margin-left:var(--label)}
 .memory{margin:12px 0 26px}
 .day-glance{margin:8px 0 18px;padding-left:var(--label)}
 .entry.expanded>.day-glance{display:none}
-.day-flow>.event-detail{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0;padding:6px 0;border:0}
-.day-flow>.event-detail strong{font-size:18px}
-.day-flow>.event-detail>.event-when{margin:0}
-.day-flow>.route-card{margin:14px 0 8px}
-.day-flow>.trip-photos{margin:6px 0 22px}
-.flow-stay{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;border-block:1px solid #dcdcd2;padding:10px 0;margin-top:14px}
-.flow-stay h3{margin:0;font-size:22px}
-.flow-stay>.event-detail{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:0;padding:0;border:0}
+.day-flow .route-card{margin:14px 0 8px}
+.day-flow .trip-photos{margin:6px 0 22px}
 .route-card{--trail:#2c5f53;background:#edf3ef;border-left:5px solid #93b5a5;border-radius:10px;padding:22px 28px;margin:0 0 16px;color:var(--trail);font-family:system-ui,sans-serif}
 .route-edge{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .route-card h3{margin:0;font:650 17px/1.4 system-ui,sans-serif;color:var(--trail);letter-spacing:0;overflow-wrap:anywhere}
@@ -1319,7 +1312,10 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-closed{font:600 12px/1.4 var(--ui);color:#a4391f}
 .plan-label .plan-closed{display:block}
 .plan-due{display:block;font:600 12px/1.4 system-ui,sans-serif;color:#7a4d08}
-.edit-form .edit-book{display:flex;align-items:center;gap:8px}.edit-form .edit-book input{width:18px;height:18px;min-height:0;margin:0;accent-color:#7a4d08}
+/* Where a plan stands: each choice in the colour of its badge. */
+.edit-status{display:grid;gap:4px}.edit-status>span{font:500 13px/1.4 system-ui,sans-serif;color:var(--muted)}
+.edit-status .is-planned[aria-pressed=true]{background:#e2edf8;color:#215388}.edit-status .is-pending[aria-pressed=true]{background:#fbecc9;color:#7a4d08}.edit-status .is-booked[aria-pressed=true]{background:#e0f1e9;color:#12573f}
+.edit-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.edit-more[hidden]{display:none}.edit-more label:first-child{grid-column:1/-1}
 .plan-facts{font:500 12.5px/1.45 var(--ui);color:#7a5a2c}
 .plan-window .plan-look{font:500 12.5px var(--ui);min-height:0;padding:2px 0;color:var(--sea);white-space:nowrap}
 .plan-again:disabled{opacity:.7;cursor:default}
@@ -1393,6 +1389,7 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-window .plan-save{padding:10px;border-radius:6px;text-align:center;background:var(--sea);color:#fff;font:600 14px var(--ui)}
 .plan-save:hover{background:var(--ink)}
 .plan-toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:11px 16px;font-size:15px;display:flex;align-items:center;gap:16px;z-index:12;width:max-content;max-width:calc(100% - 28px)}
+.route-drop{justify-self:start;font:500 13px/1.4 system-ui,sans-serif;color:var(--clay);padding:6px 0}
 .plan-toast span{min-width:0}.plan-toast button{flex:none;white-space:nowrap}
 .plan-window .plan-toast button{font-weight:600;border-bottom:1px solid}
 @media(max-width:1180px){.plan-list{grid-template-columns:1fr}.plan-bar{gap:12px}}
@@ -1599,14 +1596,14 @@ input::-webkit-date-and-time-value{text-align:left}
 .panel>.wide{min-height:0;height:clamp(150px,20vw,210px);padding:14px 20px}
 .panel>.wide h2{display:none}
 .panel>.wide .eyebrow{font:500 11.5px/1.5 system-ui,sans-serif;letter-spacing:.1em;max-width:none}
-.panel>:is(.notes,.night),.panel>.columns>.listcol{display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:0;margin:0;padding:7px 0;background:none;border:0;border-top:1px solid var(--edge)}
+.panel>:is(.notes,.night),.panel>:is(.columns,.day-flow)>.listcol{display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:0;margin:0;padding:7px 0;background:none;border:0;border-top:1px solid var(--edge)}
 .panel>.wide+.notes,.panel>.wide+.day-advice+.columns>.listcol:first-child{border-top:0;margin-top:6px}
 .panel>:is(.notes,.night)[hidden]{display:none}
 .panel>.columns{display:block;padding:0}
-.panel>:is(.notes,.night)>h3,.panel>.columns>.listcol>h3{grid-column:1;grid-row:1/span 40;display:block;margin:0;padding-top:8px;font:400 11px/1.6 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.panel>.columns>.listcol>h3::after{content:none}
-.panel>:is(.notes,.night)>:not(h3),.panel>.columns>.listcol>:not(h3){grid-column:2;margin:0}
-.panel>.columns>.listcol>.empty{padding:5px 0;font-size:14px}
+.panel>:is(.notes,.night)>h3,.panel>:is(.columns,.day-flow)>.listcol>h3{grid-column:1;grid-row:1/span 40;display:block;margin:0;padding-top:8px;font:400 11px/1.6 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.panel>:is(.columns,.day-flow)>.listcol>h3::after{content:none}
+.panel>:is(.notes,.night)>:not(h3),.panel>:is(.columns,.day-flow)>.listcol>:not(h3){grid-column:2;margin:0}
+.panel>:is(.columns,.day-flow)>.listcol>.empty{padding:5px 0;font-size:14px}
 .panel :is(.notes,.night,.listcol) .event-detail{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;margin:0;padding:5px 0 5px 172px;border:0;position:relative}
 .panel :is(.notes,.night,.listcol) .event-detail+.event-detail::before{content:'';position:absolute;top:0;left:0;right:0;border-top:1px solid #e9e7e0}
 .panel :is(.notes,.night,.listcol) .event-detail>.event-when{flex:0 0 auto;min-width:160px;max-width:100%;margin:0 0 0 -172px;font:400 12.5px/1.5 system-ui,sans-serif;gap:2px 7px;flex-wrap:nowrap}
@@ -1628,8 +1625,8 @@ input::-webkit-date-and-time-value{text-align:left}
 .panel .event-detail.by-cross.by-cross{padding-right:38px}
 }
 @media screen and (max-width:767px){
-.panel>:is(.notes,.night),.panel>.columns>.listcol{display:block;padding:8px 0}
-.panel>:is(.notes,.night)>h3,.panel>.columns>.listcol>h3{padding:0}
+.panel>:is(.notes,.night),.panel>:is(.columns,.day-flow)>.listcol{display:block;padding:8px 0}
+.panel>:is(.notes,.night)>h3,.panel>:is(.columns,.day-flow)>.listcol>h3{padding:0}
 .panel :is(.notes,.night,.listcol) .event-detail>.event-when{min-width:0;margin-left:0}
 .panel :is(.notes,.night,.listcol) .event-detail{padding-left:0}
 .panel :is(.notes,.night,.listcol) .event-detail>.references{margin:-4px 0;flex:0 1 auto}
@@ -1665,7 +1662,7 @@ a:not(:hover,:focus-visible),.text-link:not(:hover,:focus-visible),.event-brief 
 }
 @media screen and (min-width:768px){
 .entry.expanded{box-shadow:-10px 0 var(--cream),-13px 0 #b39875,22px 0 var(--cream)}
-.panel>:is(.notes,.night),.panel>.columns>.listcol{padding-right:14px}
+.panel>:is(.notes,.night),.panel>:is(.columns,.day-flow)>.listcol{padding-right:14px}
 .panel>.fold.cross{margin-right:3px}
 .book-dialog .book-papers{gap:4px 20px}.paper-open:disabled{opacity:.55}
 .panel :is(.notes,.night,.listcol) .event-detail{padding-right:38px}
@@ -1809,19 +1806,7 @@ dialog.trips-menu[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 
 /* A past day reads like a coming one: names in serif, everything about them in the small sans type */
 @media screen{
-.memory .event-detail>.event-when{font:400 12.5px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#4e5a62}
-.memory .event-detail>strong{font-size:16.5px}
-.memory .event-detail>p:not(.book-inline){font:400 13px/1.5 system-ui,sans-serif;color:#68737a;margin:0;flex:0 0 100%;order:3}
-.memory .event-detail>p.book-inline{font:400 13px/1.5 system-ui,sans-serif;color:#5d686f;background:none;padding:0;margin:0;border-radius:0}
-.memory .event-detail>.references{gap:0 16px;font:500 11px/1.6 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;align-items:baseline}
-.memory .event-detail>.references :is(a,button){min-height:0;padding-block:2px;align-items:baseline}
-.memory .event-detail>.references .book-more{font:inherit;letter-spacing:inherit;text-transform:inherit}
-.memory .event-detail>.references .glyph{align-self:baseline;transform:translateY(.22em)}
-.memory .event-detail>.references .offsite{display:none}
-.memory .flow-stay h3{font:400 11px/1.6 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.memory .flow-stay>.event-detail{flex:1 1 0}
 }
-@media screen and (max-width:767px){.memory .event-detail>.references :is(a,button){min-height:36px;padding-block:5px}}
 @media (max-width:767px){.day-atlas .atlas-info{display:none}.day-atlas .atlas-foot{padding:0 6px 0 122px;font-size:10px;gap:4px}}
 
 /* The header picture: one quiet icon, a search, and the same icon on trip photos */
@@ -1913,7 +1898,7 @@ dialog.cover-panel{width:min(980px,calc(100% - 32px));max-height:calc(100dvh - 3
 .day-lines{list-style:none;margin:0;padding:0}
 .order-open{flex:none;min-height:44px;padding:0 6px 0 0;border:0;background:none;color:#fff;font:500 13px/1.4 system-ui,sans-serif;white-space:nowrap;cursor:pointer}
 .order-open::before{content:"·";margin-right:6px;color:#ffffffb3}
-.panel>.columns>.listcol:has(>.day-lines:empty)>.day-lines{display:none}
+.panel>:is(.columns,.day-flow)>.listcol:has(>.day-lines:empty)>.day-lines{display:none}
 @media screen and (max-width:679px){.type-peek.type-peek.type-peek{margin-right:0}.order-open{margin-right:auto}}
 @media print{.order-open{display:none!important}}
 /* Weather in the date row. */
@@ -1952,7 +1937,7 @@ main:has(.date-row.has-sky){--strip:57px}
 .pack-tips dd{margin:0}
 @media screen and (max-width:640px){.pack-conditions,.pack-conditions:has(.pack-place){grid-template-columns:repeat(2,max-content);gap:0 14px}.pack-place>strong{margin-top:4px}.pack-place>.pack-period{margin-top:4px}}
 @media print{.day-sky,.sky-now{display:none!important}}
-@media (min-width:680px){.panel>.columns>.listcol>h3,.panel>.notes:has(>.day-lines)>h3{grid-row:1;padding-top:0;align-self:first baseline}.panel>.columns>.listcol>.day-lines,.panel>.notes>.day-lines{grid-row:1;align-self:first baseline}}
+@media (min-width:680px){.panel>:is(.columns,.day-flow)>.listcol>h3,.panel>.notes:has(>.day-lines)>h3{grid-row:1;padding-top:0;align-self:first baseline}.panel>:is(.columns,.day-flow)>.listcol>.day-lines,.panel>.notes>.day-lines{grid-row:1;align-self:first baseline}}
 .name-remove{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font:400 13px/1.4 system-ui,sans-serif;text-align:left}
 .name-remove button{min-height:36px;padding:0;border:0;background:none;color:#a4391f;font:500 13px/1.4 system-ui,sans-serif;cursor:pointer}
 .name-remove .name-gone{padding:0 14px;border-radius:7px;background:#a4391f;color:#fff}
@@ -1967,7 +1952,12 @@ main:has(.date-row.has-sky){--strip:57px}
 @media screen and (max-width:679px){.entry .quick-line{grid-template-columns:76px minmax(0,1fr)}.entry .quick-line dt{white-space:nowrap;letter-spacing:.05em}}
 @media screen{
 /* Under a route or photos there is no line of links to share, so the x has its own. */
-.panel:has(>.day-flow>:last-child:not(.event-detail)):not(:has(>.night:not([hidden])))>.day-actions:not(:has(a,.day-map)){display:none}
-.panel:has(>.day-flow>:last-child:not(.event-detail)):not(:has(>.night:not([hidden])))>.day-actions:not(:has(a,.day-map))+.fold.cross.cross{margin-top:-14px;margin-bottom:2px}
+.panel:has(>.day-flow>.trip-photos:last-child,>.day-flow>.listcol:last-child>.day-lines>:last-child:not(.event-detail)):not(:has(>.night:not([hidden])))>.day-actions:not(:has(a,.day-map)){display:none}
+.panel:has(>.day-flow>.trip-photos:last-child,>.day-flow>.listcol:last-child>.day-lines>:last-child:not(.event-detail)):not(:has(>.night:not([hidden])))>.day-actions:not(:has(a,.day-map))+.fold.cross.cross{margin-top:-14px;margin-bottom:2px}
 }
 .export-said a{white-space:nowrap}
+/* A day with photos is laid out like any other. The plan inside a recorded outing keeps to its card. */
+.day-flow .flow-stay .day-lines>strong{display:block;padding:5px 0 5px 172px;font-size:16.5px}
+@media screen and (max-width:767px){.day-flow .flow-stay .day-lines>strong{padding-left:0}}
+.panel .listcol .route-card .event-detail{padding:5px 0}
+.panel .listcol .route-card .event-detail>.event-when{min-width:0;margin-left:0}

@@ -750,11 +750,10 @@ function dayHeader(day, open, send, select, actions) {
       {title:desc,'aria-label':desc});
   }));
   // Each line is made once. The order of the day only moves it.
-  const lines=new Map(day.agenda.map(e=>[e,[eventBrief(e,day.date),e.type==='Lodging'?null:eventDetail(e,day.date)]]));
+  const lines=new Map(day.agenda.map(e=>[e,[eventBrief(e,day.date),eventDetail(e,day.date)]]));
   const quick=el('dl','quick');
   const close=attr(crossButton('fold','Close '+label,()=>select(null)),{'data-fold':''});
-  const stayCard=show(el('section','night',el('h3','','Stay'),
-    day.nights.map(e=>eventDetail(e,day.date,'div'))),day.nights.length);
+  const stayCard=el('section','night');
   const panel=attr(el('div','panel',
     show(el('figure','wide',picture(day.photo,day.alt,'scene'),
       el('figcaption','',el('div','eyebrow',day.caption || label),el('h2','',day.title))),Boolean(day.photo)),
@@ -776,10 +775,13 @@ function dayHeader(day, open, send, select, actions) {
     const list=events=>el('ul','day-lines',events.map(e=>lines.get(e)[1]));
     const brief=(label,events,cls='')=>el('div','quick-line'+cls,el('dt','',label),el('dd','',events.map(e=>lines.get(e)[0])));
     const groups=timed?timeOfDay(day):day.groups.map(g=>[g.label,g.items.map(it=>it.event)]);
-    const travel=!timed&&day.travel.length?day.travel:null,stay=day.nights.length?brief('Stay',day.nights,' commitments'):null;
+    const travel=!timed&&day.travel.length?day.travel:null;
+    // By time, a check-in or check-out stands at its hour. Only a night without one is told at the end.
+    const nights=timed?day.nights.filter(e=>!clockOn(e,day.date)):day.nights,nightWord=timed?'Overnight':'Stay',stay=nights.length?brief(nightWord,nights,' commitments'):null;
+    stayCard.replaceChildren(el('h3','',nightWord),list(nights));show(stayCard,nights.length);
     quick.replaceChildren(...[travel&&brief('Travel',travel,' commitments'),!timed&&stay,
       ...groups.map(([label,events])=>events.length?brief(label,events):el('div','quick-line',el('dt','',label),el('dd','','None planned'))),timed&&stay].filter(Boolean));
-    if(!day.agenda.length&&day.stayLabel)quick.append(el('div','quick-line',el('dt','','Stay'),el('dd','',day.stayLabel)));
+    if(!day.agenda.length&&day.stayLabel)quick.append(el('div','quick-line',el('dt','',nightWord),el('dd','',day.stayLabel)));
     if(!quick.childElementCount&&planOn()){
       const go=attr(button('text-link plan-free','Plan this day',()=>openPlan('map',go)),{'aria-label':'Plan '+label});
       quick.append(el('div','quick-line',el('dt','','Free'),el('dd','',go)));
@@ -803,8 +805,12 @@ const partName=slot=>clockParts()[planParts.indexOf(slot)]?.name||'Anytime';
 // What Edit offers: AM and PM on an ordinary trip, the type's own parts on the others. Evening counts as PM.
 const partPicks=()=>activeReview?.source.parts?clockParts().map((p,i)=>[planParts[i],p.name,[planParts[i]]]):[['Morning','AM',['Morning']],['Afternoon','PM',['Afternoon','Evening']]];
 // The part of a day an event belongs to: its own time, the slot picked in Plan, or the words it opens with.
+function clockOn(e,iso) {
+  const clock=(e.date===iso?e.start:e.endDate===iso?e.end:'')||'';
+  return /^\d{1,2}:\d\d/.test(clock)?clock.padStart(5,'0'):'';
+}
 function dayPart(e,iso) {
-  const clock=(e.date===iso?e.start:e.endDate===iso?e.end:'')||'',at=/^\d{1,2}:\d\d/.test(clock)?clock.padStart(5,'0'):'';
+  const at=clockOn(e,iso);
   if(at)return [partAt(at),at];
   if(planParts.includes(e.part))return [e.part,'99'];
   const word=/^(?:(breakfast|morning|sunrise)|(lunch|afternoon)|(dinner|evening|sunset|midnight|tonight))\b/i.exec((e.description||'').trim())||/^(?:(breakfast|morning|sunrise)|(lunch|afternoon)|(dinner|evening|sunset|midnight|tonight))\b/i.exec(e.name);
@@ -812,7 +818,7 @@ function dayPart(e,iso) {
   return word[1]?['Morning','99']:word[2]?['Afternoon',/lunch/i.test(word[2])?'12:30':'99']:['Evening',/dinner/i.test(word[3])?'19:00':'99'];
 }
 function timeOfDay(day) {
-  const found=day.agenda.filter(e=>e.type!=='Lodging').map(e=>[e,...dayPart(e,day.date)]);
+  const found=day.agenda.filter(e=>e.type!=='Lodging'||clockOn(e,day.date)).map(e=>[e,...dayPart(e,day.date)]);
   return planParts.map(part=>[partName(part),found.filter(f=>f[1]===part).sort((a,b)=>a[2]<b[2]?-1:a[2]>b[2]?1:0).map(f=>f[0])]).filter(([,events])=>events.length);
 }
 function orderTool(rows) {
@@ -2686,6 +2692,17 @@ function routeStreets(r) {
   },{rootMargin:'200px'});
   return {node,watch};
 }
+// An emailed route can be taken off the trip. The first tap asks.
+function routeDrop(r) {
+  const {signal}=guideLife,number=activeReview.source.number;
+  const drop=button('text-link route-drop','Remove route',async()=>{
+    if(!drop.classList.contains('sure')){drop.classList.add('sure');drop.textContent='Yes, remove it';return}
+    drop.disabled=true;
+    try{await accessRequest('ri/photos',{number,route:r.id,gone:true},signal);navigate(new URL(location.pathname,location.origin),false)}
+    catch(error){if(signal.aborted)return;if([401,403].includes(error.status))return invalidate();drop.disabled=false;drop.textContent='That didn’t work. Try again'}
+  });
+  return drop;
+}
 function routeCard(r,plan) {
   const pts=r.samples,first=pts[0],last=pts[pts.length-1];
   const feet=n=>n.toLocaleString('en-US')+' ft';
@@ -2715,7 +2732,7 @@ function routeCard(r,plan) {
     el('div','route-edge',el('h3','',r.start+'–'+r.end+' · '+r.title),el('span','route-sport',sportNames[r.sport]||r.sport)),
     el('div','route-stats',stat(r.miles.toFixed(2)+' mi','Distance'),stat(feet(r.climb),'Climbed'),stat(movingTime(r.moving),'Moving')),
     el('div','trace',
-      el('div',streets?'trace-map on-streets':'trace-map',map,el('small','','GPS track · Strava',...(streets?[' · ',link('© OpenStreetMap','https://www.openstreetmap.org/copyright')]:[]))),
+      el('div',streets?'trace-map on-streets':'trace-map',map,el('small','',r.own?'GPS track':'GPS track · Strava',...(streets?[' · ',link('© OpenStreetMap','https://www.openstreetmap.org/copyright')]:[]))),
       el('div','trace-rise',el('div','route-edge',el('small','','Elevation'),reading),
         svgNode('svg',{viewBox:'0 0 300 96',role:'img','aria-label':'Elevation by distance'},
           svgNode('path',{class:'trace-fill',d:line(2,3)+' L300,96 H0 Z'}),svgNode('path',{class:'trace-line',d:line(2,3)}),hair,dot),
@@ -2724,7 +2741,7 @@ function routeCard(r,plan) {
       el('table','',el('thead','',el('tr','',['Mile','Moving','Rise'].map(t=>el('th','',t)))),
         el('tbody','',r.splits.map(([miles,seconds,rise],i)=>el('tr','',el('td','',miles>.98&&miles<1.03?String(i+1):i+' + '+miles.toFixed(2)),
           el('td','',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')),el('td','',(rise>0?'+':'')+feet(rise))))))):null,
-    plan?el('details','route-splits',el('summary','','Original plan'),plan):null);
+    plan?el('details','route-splits',el('summary','','Original plan'),plan):null,r.own&&account?.manager?routeDrop(r):null);
 }
 // A past day on one map: its photos where they were taken, and the way that was recorded. The line comes from the route's own drawing.
 function routeLine(r) {
@@ -2913,7 +2930,7 @@ function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},ope
   const card=attr(el('article','booking-card'),{tabindex:'-1','aria-live':'polite'}),side=el('div','booking-side');
   const rail=attr(button('booking-rail',[svgNode('svg',{viewBox:'0 0 24 24','aria-hidden':'true',class:'glyph'},svgNode('path',{d:'M15 5l-7 7 7 7'})),el('span','','All bookings')],()=>slide(!host.classList.contains('railed'))),{'aria-expanded':'false'});
   const host=attr(el('dialog','desk-window',el('header','desk-head',mode==='loose'?null:el('div','desk-links',rail,Number(waiting)?button('booking-review',[el('b','',waiting),' to review'],()=>whole('review')):null),attr(el('h2',mode==='loose'?'':'desk-title',mode==='loose'?title:(name?name+' · ':'')+'Bookings'),{id:'desk-heading'}),close),el('div','booking-body',side,card)),{'aria-labelledby':'desk-heading'});
-  let changed=false,to='',frame=null,at=record;
+  let changed=false,to='',edit='',frame=null,at=record;
   deskShown=host;
   const phone=matchMedia('(max-width:767px)');
   // Loading the list is the slow part, so it waits for this click.
@@ -2936,6 +2953,7 @@ function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},ope
     if(e.data.desk==='ready')side.querySelector('.booking-wait')?.remove();
     if(e.data.desk==='changed')changed=true;
     if(e.data.desk==='close')host.close();
+    if(e.data.desk==='plan'){edit=e.data.id;host.close()}
     if(e.data.desk==='change'){
       const r=activeReview?.review?.find(i=>i.id===e.data.id&&i.instruction),finish=()=>{changed=true;host.close()};
       if(r)resolveDialog(r,{change:true,after:finish});else finish();
@@ -2955,6 +2973,8 @@ function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},ope
     if(to)return location.assign(to);
     // What was booked, planned or undone shows on the trip at once.
     if(changed){const top=scrollY;deskAfter=navigate(new URL(location.pathname,location.origin),false).then(()=>scrollTo(0,top)).catch(()=>{})}
+    // A pending plan opens in the same form as on its day.
+    if(edit)Promise.resolve(changed&&deskAfter).then(()=>{const e=activeReview?.source.agenda.find(x=>x.id===edit);if(e&&e.status!=='Booked'&&planOn())editPlan(e)});
   },{once:true});
   host.addEventListener('click',e=>{if(e.target===host)host.close()});
   document.body.append(host);host.showModal();
@@ -3658,9 +3678,9 @@ async function dayCopy(day,url,{number,parts},missed) {
     if(part.nights) {
       const nights=part.nights.map(e=>copyEvent(e,day));
       return {node:inked('div','border-top:1px solid #dcdcd2;padding-top:12px;margin-top:6px;',
-        inked('div',paper.title+'font-size:22px;color:#25374a;margin-bottom:6px;','Stay'),
+        inked('div',paper.title+'font-size:22px;color:#25374a;margin-bottom:6px;','Overnight'),
         nights.length?nights.map(n=>n.node):inked('strong',paper.serif+'font-size:17px;',day.stayLabel)),
-        plain:'Stay\n'+(nights.length?nights.map(n=>n.plain).join('\n'):day.stayLabel)};
+        plain:'Overnight\n'+(nights.length?nights.map(n=>n.plain).join('\n'):day.stayLabel)};
     }
     if(part.route) {
       const r=part.route,name=r.start+'–'+r.end+' · '+r.title,sport=sportNames[r.sport]||r.sport;
@@ -3718,28 +3738,41 @@ async function copyDay(day,url,notify) {
     notify('Could not copy. Allow clipboard access and try again.');
   }
 }
-// One flow through the day, in time order: each event or recorded outing, then the photos taken there. Stay closes the day.
+// One flow through the day, in time order: each event or recorded outing, then the photos taken there. A night without a time closes the day.
 // The page and the copied day are both made from these parts.
 const wovenDays=new Map();
 function dayParts(day,routes,photos=[]) {
   const plans=new Map(day.agenda.map(e=>[e.id,e])),done=new Set((routes||[]).map(r=>r.event));
-  const steps=[...[...day.travel,...day.agenda.filter(e=>e.type==='Activity')].filter(e=>!done.has(e.id)).map(e=>({id:e.id,at:e.date===day.date?e.start||'99':'',event:e})),
-    ...(routes||[]).map(r=>({id:r.id,at:r.start,route:r,plan:plans.get(r.event)}))].sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
+  // A day with photos names tonight's stay only. Checking out this morning belongs to yesterday. Other days list what the page lists.
+  const stays=routes?day.nights.filter(e=>e.endDate>day.date):day.nights,nights=stays.filter(e=>!clockOn(e,day.date));
+  // The same parts of the day, in the same order, as a day without photos. A recorded outing stands where it began.
+  const step=(id,[slot,at],more)=>({id,slot,at,...more}),rank=s=>planParts.indexOf(s.slot);
+  const steps=[...day.agenda.filter(e=>!done.has(e.id)&&(e.type!=='Lodging'||stays.includes(e)&&!nights.includes(e))).map(e=>step(e.id,dayPart(e,day.date),{event:e})),
+    ...(routes||[]).map(r=>step(r.id,[partAt(r.start),r.start],{route:r,plan:plans.get(r.event)}))].sort((a,b)=>rank(a)-rank(b)||(a.at<b.at?-1:a.at>b.at?1:0));
   const known=new Set(['start',...steps.map(s=>s.id)]);
   const group=id=>{
     const mine=photos.filter(p=>(known.has(p.at)?p.at:'')===id);
     return mine.length?[{photos:mine,note:mine.every(p=>p.sure)?'':'Day estimated from captions and album order',all:false}]:[];
   };
-  // A day with photos names tonight's stay only. Checking out this morning belongs to yesterday. Other days list what the page lists.
-  const nights=routes?day.nights.filter(e=>e.endDate>day.date):day.nights;
-  return [...group('start'),...steps.flatMap(s=>[s,...group(s.id)]),...group(''),...(nights.length||day.stayLabel?[{nights}]:[])];
+  return [...group('start'),...steps.flatMap(s=>[s,...group(s.id).map(g=>({...g,slot:s.slot}))]),...group(''),...(nights.length||day.stayLabel&&!stays.length?[{nights}]:[])];
 }
 function partView(part,day,number) {
   if(part.photos)return photoGroup(number,part);
   if(part.route)return routeCard(part.route,part.plan?eventDetail(part.plan,day.date,'div'):null);
   if(part.event)return eventDetail(part.event,day.date,'div');
-  return el('section','flow-stay',el('h3','','Stay'),
-    ...(part.nights.length?part.nights.map(e=>eventDetail(e,day.date,'div')):[el('strong','',day.stayLabel)]));
+  return el('section','listcol flow-stay',el('h3','','Overnight'),
+    el('div','day-lines',part.nights.length?part.nights.map(e=>eventDetail(e,day.date,'div')):el('strong','',day.stayLabel)));
+}
+// Morning, Afternoon, Evening and Anytime, each once, with its lines, outings and photos under it. Photos of the whole day stand alone.
+function partViews(parts,day,number) {
+  const out=[];let slot='',lines;
+  for(const part of parts){
+    const view=partView(part,day,number);
+    if(!part.slot){slot='';out.push(view);continue}
+    if(part.slot!==slot){slot=part.slot;lines=el('div','day-lines');out.push(el('section','listcol',el('h3','',partName(slot)),lines))}
+    lines.append(view);
+  }
+  return out;
 }
 function weaveDay(entry,day,number,routes,photos,signal) {
   const panel=entry.querySelector('.panel'),flow=el('div','day-flow memory'),parts=dayParts(day,routes,photos);
@@ -3749,7 +3782,7 @@ function weaveDay(entry,day,number,routes,photos,signal) {
   // Pictures are requested when the day opens.
   const fill=()=>{
     if(flow.childElementCount||!entry.classList.contains('expanded'))return;
-    flow.append(...[dayAtlas(number,photos,routes)].filter(Boolean),...parts.map(part=>partView(part,day,number)));
+    flow.append(...[dayAtlas(number,photos,routes)].filter(Boolean),...partViews(parts,day,number));
   };
   // A closed day shows a few of its photos. The link unfurls the day.
   const best=highlights(photos),fold=entry.querySelector('.disclose');
@@ -3873,11 +3906,18 @@ async function steady(send,signal,waiting){
 function planEditor({row,scope,days,look,save,done}) {
   const {signal}=guideLife,said=attr(el('p','edit-said'),{role:'status'});
   const input=(value,rest)=>{const n=attr(el('input'),{autocomplete:'off',...rest});n.value=value||'';return n};
-  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||'',book:!!row.book};
+  const first={name:row.name,day:row.day||'',start:row.start||'',end:row.end||'',address:row.address||'',notes:row.notes||'',book:!!row.book,reference:row.contact?.reference||'',phone:row.contact?.phone||'',email:row.contact?.email||''};
   const name=input(first.name,{maxlength:80,required:''}),day=el('select'),start=input(first.start,{type:'time'}),end=input(first.end,{type:'time'});
   const address=input(first.address,{maxlength:200}),notes=attr(el('textarea'),{maxlength:1500,rows:3}),found=el('div','edit-found');
   notes.value=first.notes;
-  const book=attr(el('input'),{type:'checkbox'});book.checked=first.book;
+  // Where it stands. Pending and Booked are bookings, so they have room for a code and a way to reach the place.
+  const stay=row.type==='Lodging'||row.tab==='stay',reference=input(first.reference,{maxlength:80}),phone=input(first.phone,{type:'tel',maxlength:40}),email=input(first.email,{type:'email',maxlength:120}),until=el('select');
+  until.append(new Option('Pick a day',''),...days.map(d=>new Option(formatDay(d),d)));until.value=row.endDate>first.day?row.endDate:'';
+  let stands=first.book?'Pending':'Planned';
+  const states=['Planned','Pending','Booked'].map(s=>button('is-'+s.toLowerCase(),s,()=>{stands=s;show_()}));
+  const more=el('div','edit-more',el('label','','Confirmation code',reference),el('label','','Phone',phone),el('label','','Email',email),stay?el('label','edit-until','Check out',until):null);
+  const show_=()=>{for(const n of states)n.setAttribute('aria-pressed',String(n.textContent===stands));show(more,stands!=='Planned');heading.textContent=stands==='Planned'?'Edit plan':'Edit booking'};
+  const heading=attr(el('h2'),{id:'edit-heading'});
   day.append(new Option('No day yet',''),...days.map(d=>new Option(formatDay(d),d)));day.value=first.day;
   // The part of the day, for a plan without an hour. An hour decides the part by itself.
   const slotOf=()=>start.value?partAt(start.value):slot,said1=dayPart({...row,date:first.day||'-',start:'',end:'',endDate:''},first.day||'-')[0];
@@ -3924,33 +3964,39 @@ function planEditor({row,scope,days,look,save,done}) {
       drop.disabled=go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it in Booking.':'That didn’t save. Try again.';
     }
   });
-  const form=el('form','edit-form',el('label','','Name',name),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
-    el('div','edit-where',el('label','','Address',address),look?find:null),found,el('label','','Notes',notes),el('label','edit-book',book,'To book'),el('div','edit-go',drop,said,go));
+  const form=el('form','edit-form',el('label','','Name',name),el('div','edit-status',el('span','','Status'),attr(el('div','edit-parts',states),{role:'group','aria-label':'Status'})),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
+    el('div','edit-where',el('label','','Address',address),look?find:null),found,more,el('label','','Notes',notes),el('div','edit-go',drop,said,go));
   // The form explains itself. Safari's own check can refuse a form whose boxes are all fine.
-  form.noValidate=true;
-  const panel=attr(el('dialog','plan-edit',el('header','',attr(el('h2','','Edit plan'),{id:'edit-heading'}),crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'edit-heading'});
+  form.noValidate=true;show_();
+  const panel=attr(el('dialog','plan-edit',el('header','',heading,crossButton('','Close',()=>panel.close())),form),{'aria-labelledby':'edit-heading'});
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(go.disabled)return;
-    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim(),book:book.checked};
+    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim(),book:stands!=='Planned',...Object.fromEntries(Object.entries({reference,phone,email}).map(([k,n])=>[k,n.value.trim().replace(/\s+/g,' ')]))};
     if(!/\p{L}/u.test(now.name)){said.textContent='Type a name.';name.focus();return}
     if(now.day&&now.end&&!now.start){said.textContent='Give it a start time too.';start.focus();return}
     if(now.day&&!(row.endDate>row.date)&&now.end&&now.end<=now.start){said.textContent='The end is before the start.';end.focus();return}
-    const edit=Object.fromEntries(['name','start','end','address','notes'].filter(k=>now[k]!==first[k]&&!(k==='address'&&place)).map(k=>[k,now[k]]));
+    if(now.book&&!now.day){said.textContent='Pick a day first.';day.focus();return}
+    if(now.phone&&!/^[+()\d][\d ()./+-]{4,}(?:(?:x|ext\.?) ?\d+)?$/.test(now.phone)){said.textContent='Check the phone.';phone.focus();return}
+    if(now.email&&!/^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(now.email)){said.textContent='Check the email.';email.focus();return}
+    if(stands==='Booked'&&stay&&!(until.value>now.day)){said.textContent='Pick the day you check out.';until.focus();return}
+    if(stands==='Booked'&&!stay&&!now.start){said.textContent='A booking needs a start time.';start.focus();return}
+    const edit=Object.fromEntries(['name','start','end','address','notes','reference','phone','email'].filter(k=>now[k]!==first[k]&&!(k==='address'&&place)).map(k=>[k,now[k]]));
     const set={...(Object.keys(edit).length?{edit}:{}),...(now.day!==first.day?{day:now.day,star:true}:{}),...(now.day&&!now.start&&slot!==(first.start?said1:was)?{part:slot}:{}),...(now.book!==first.book?{book:now.book}:{})};
     if(set.part)now.part=set.part;
-    if(!place&&!Object.keys(set).length)return panel.close();
+    if(!place&&!Object.keys(set).length&&stands!=='Booked')return panel.close();
     go.disabled=true;said.textContent='Saving…';
     try{
       const again=()=>{said.textContent='No connection. Trying again…'};
       const got=place?await steady(()=>save({id:row.id,place,keep:true}),signal,again):null;
       if(Object.keys(set).length)await steady(()=>save({id:row.id,set}),signal,again);
+      if(stands==='Booked'){await steady(()=>save({id:row.id,booked:true,...(stay?{until:until.value}:{})}).catch(error=>{if(error.status!==409||error.said)throw error}),signal,again);now.booked=true}
       if(signal.aborted)return;
       panel.close();done(now,got);
     }catch(error){
       if(signal.aborted)return;
       if([401,403].includes(error.status))return invalidate();
-      go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it under Booking.':error.status?'That didn’t save. Try again.':'No connection, so it isn’t saved yet. Tap Save again.';
+      go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it under Booking.':error.said?error.said:error.status?'That didn’t save. Try again.':'No connection, so it isn’t saved yet. Tap Save again.';
     }
   });
   signal.addEventListener('abort',()=>panel.remove(),{once:true});
@@ -3963,13 +4009,14 @@ function editable(row) {
   if(!row.matches('.event-detail')||row.querySelector('.event-edit')||!planOn())return row;
   const {source}=activeReview,e=source.agenda.find(x=>x.id===row.dataset.event),title=row.querySelector('strong');
   if(!e||e.status==='Booked'||!title)return row;
-  title.append(' ',attr(button('text-link event-edit','Edit',()=>{
-    const scope=source.scope,{signal}=guideLife;
+  title.append(' ',attr(button('text-link event-edit','Edit',()=>editPlan(e)),{'aria-label':'Edit '+e.name}));
+  return row;
+}
+function editPlan(e) {
+    const {source}=activeReview,scope=source.scope,{signal}=guideLife;
     planEditor({row:{...e,day:e.status==='Planned'?e.date:'',notes:planNotes(e)},scope,days:source.days.map(d=>d.date),
       look:q=>accessRequest('ri/plan',{scope,look:q},signal),save:m=>accessRequest('ri/plan',{scope,...m},signal),
       done:()=>navigate(new URL(location.pathname,location.origin),false)});
-  }),{'aria-label':'Edit '+e.name}));
-  return row;
 }
 function planItems(source,data,{plan,ideas,removed,pics,top},look){
   const offered=[...(ideas.more||[]),...(top?.more||[])];
@@ -3997,7 +4044,7 @@ function planItems(source,data,{plan,ideas,removed,pics,top},look){
     const booked=e.status==='Booked',day=booked||e.status==='Planned'?e.date:'';
     let about=(e.description||to.edit?.notes||'').replace(/\s+/g,' ').replace(/^[^—]{2,60} — /,'');
     about=about.charAt(0).toUpperCase()+about.slice(1);
-    const x={id:e.id,book:!booked&&!!to.book,end:e.end,endDate:e.endDate,notes:planNotes(e),name:to.edit?.name||mark.name||e.name.replace(/^Check in · /,''),tab,group,tier:mark.tier||(mine?'Local Favorites':''),tag:mark.tag||(mark.place?'Top Rated':''),pic:mark.pic||pics?.[e.id]||'',place:mine?.place||mark.place,
+    const x={id:e.id,contact:e.contact||Object.fromEntries(['reference','phone','email'].map(k=>[k,to.edit?.[k]||''])),book:!booked&&!!to.book,end:e.end,endDate:e.endDate,notes:planNotes(e),name:to.edit?.name||mark.name||e.name.replace(/^Check in · /,''),tab,group,tier:mark.tier||(mine?'Local Favorites':''),tag:mark.tag||(mark.place?'Top Rated':''),pic:mark.pic||pics?.[e.id]||'',place:mine?.place||mark.place,
       source:mark.source||'',url:mark.url||'',part:to.part??mark.part??'',time:e.start,town:ride?source.days.find(d=>d.date===e.date)?.locations.find(n=>towns.includes(n))||'':home.get(e.id)||(towns.includes(e.town)?e.town:held?source.days.find(d=>d.date===e.date)?.locations.findLast(n=>towns.includes(n))||towns[0]||'':''),day,booked,star:booked||!!day||!!to.star,gone:!booked&&!!to.gone,
       about,address:e.address,links:mine?.place?placeLinks(mine.place):e.links,lat:e.lat,lon:e.lon,tips:[],also:[],into:mark.into,mine:!!mine&&e.id.startsWith('own-')};
     if(x.about.toLowerCase()===x.name.toLowerCase())x.about='';
@@ -4178,7 +4225,9 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     const box=at.getBoundingClientRect();
     menu.style.left=Math.max(8,Math.min(box.left,innerWidth-menu.offsetWidth-16))+'px';
     menu.style.top=Math.max(8,Math.min(box.bottom+4,innerHeight-menu.offsetHeight-12))+'px';
-    (menu.querySelector('input,.plan-dates button')||menu.firstChild).focus({preventScroll:true});
+    const best=menu.querySelector('.plan-dates .best');
+    (best||menu.querySelector('input,.plan-dates button')||menu.firstChild).focus({preventScroll:true});
+    best?.scrollIntoView({block:'nearest'});
   }
   host.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!menuOpener?.contains(e.target))closeMenu()},true);
   host.addEventListener('cancel',e=>{if(!menu.hidden){e.preventDefault();closeMenu(true)}});
@@ -4192,10 +4241,11 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
       if(x.day){closeMenu();put(x,x.day,name)}
     }),name===part))),{role:'group','aria-label':'Time of day'});
     const planned=iso=>items.filter(i=>i.day===iso&&!i.gone).length;
-    // While a trip is on, only today and later. Something on an earlier day keeps that day in the list.
-    const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),ahead=days().filter(iso=>iso>=today||iso===x.day);
-    openMenu(at,parts,el('div','plan-dates',(ahead.length?ahead:days()).map(iso=>button(weekend(iso)?'weekend':'',
-      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',closedOn(x.place,iso)?'Closed':iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free')],()=>{closeMenu();put(x,iso,part)}))),
+    // Every day of the trip can be picked. The list opens at the next day in the place's own town.
+    const today=new Intl.DateTimeFormat('sv-SE').format(new Date()),near=x.town?allDays.filter(d=>source.days.find(s=>s.date===d).locations.includes(x.town)):allDays;
+    const best=x.day||near.find(d=>d>=today)||allDays.find(d=>d>=today)||allDays[0],away=iso=>near.length&&!near.includes(iso)&&dayTown(iso)?dayTown(iso)+' · ':'';
+    openMenu(at,parts,el('div','plan-dates',allDays.map(iso=>button((weekend(iso)?'weekend':'')+(iso===best?' best':''),
+      [el('span','',formatDay(iso)+(iso===today?' · Today':'')),el('small','',away(iso)+(closedOn(x.place,iso)?'Closed':iso===x.day?'Now':planned(iso)?planned(iso)+' planned':'Free'))],()=>{closeMenu();put(x,iso,part)}))),
       x.day?button('','Take off this day',()=>{closeMenu();wait(x)}):null,x.star?button('','Remove from plan',()=>{closeMenu();drop(x)}):null);
   }
   // A few matches from Google Maps. Nothing is kept until one is picked.
@@ -4294,7 +4344,7 @@ function fillPlan({host,closeButton,body,signal,source,data,saved,tab,date,save,
     planEditor({row:{...x,start:x.time},days:allDays,look:saved.top?.open?q=>ask({look:q}):null,save,done:(now,got)=>{
       if(now.gone){x.gone=true;x.also.forEach(id=>save({id,set:{gone:true}}).catch(()=>{}));draw();say(x.name+' is removed');return}
       const was=x.address,moved=now.day!==x.day;
-      Object.assign(x,{book:now.book,name:now.name,day:now.day,time:now.day?now.start:'',end:now.end,address:now.address,star:x.star||!!now.day},now.part?{part:now.part}:{});
+      Object.assign(x,{book:now.book&&!now.booked,booked:!!now.booked,contact:{reference:now.reference,phone:now.phone,email:now.email},name:now.name,day:now.day,time:now.day?now.start:'',end:now.end,address:now.address,star:x.star||!!now.day},now.part?{part:now.part}:{});
       if(now.notes!==x.notes)Object.assign(x,{notes:now.notes,about:now.notes.replace(/\s+/g,' ')});
       if(got?.place)Object.assign(x,{lat:got.place.lat,lon:got.place.lon,links:placeLinks(got.place),pic:got.pic||x.pic});
       else if(now.address!==was)Object.assign(x,{lat:null,lon:null,links:now.address?[{text:'Google Maps',url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(now.name+', '+now.address)}]:[]});
