@@ -6,7 +6,7 @@
 <meta name="travel-api" content="https://travel-api.kibera.com">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; font-src 'self' data:; img-src 'self' https://travel-api.kibera.com data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com; connect-src 'self' https://travel-api.kibera.com https://accounts.google.com/gsi/ https://sheets.googleapis.com; form-action 'self'">
 <title>Booking · Kibera Family Travel</title>
-<link rel="stylesheet" href="/travel/reservations/ri-9b93761df9f894f0ba.css"><script defer src="/travel/reservations/ri-78880e6ce46bedf397.js"></script><script defer src="https://accounts.google.com/gsi/client"></script></head>
+<link rel="stylesheet" href="/travel/reservations/ri-9b93761df9f894f0ba.css"><script defer src="/travel/reservations/ri-1aaac555f89c7ba210.js"></script><script defer src="https://accounts.google.com/gsi/client"></script></head>
 <body>
 <main>
 <div class="intro"><div><p id="description"></p></div>
@@ -23,8 +23,8 @@
 <label class="check"><input type="checkbox" name="review">Always ask before booking this import</label>
 <small id="importMode"></small><p class="error" role="alert"></p><button type="submit" class="primary">Import</button></form></dialog>
 <dialog id="setup"><div class="line"><h2>Check forwards automatically</h2><form method="dialog"><button aria-label="Close">✕</button></form></div>
-<p>Google can check for new forwards every five minutes, even when Travel is closed. Gmail grants read access to the mailbox. The script requests only mail sent to the travel address by the two managers.</p>
-<p>Set this up once in the mailbox owner’s account. Keep this script and its connection key private.</p>
+<p>Google can check for new forwards every five minutes, even when Travel is closed. Gmail grants read access to the mailbox. The script requests only mail sent to the travel address by the two managers. It can also send mail: answers to those two, and a warning to you when something stops.</p>
+<p><b>Already connected?</b> Open the project you have, replace Code.gs and appsscript.json, save, and run <b>start</b>. The key there keeps working, so leave it.</p><p>Set this up once in the mailbox owner’s account. Keep this script and its connection key private.</p>
 <ol><li>Open a <a target="_blank" rel="noreferrer" href="https://script.new/">new Google Apps Script</a>. In Project Settings, turn on “Show appsscript.json manifest file in editor”.</li>
 <li>Use the buttons below to replace the two files in the editor. Save both files. Check for Gmail under <b>Services</b>. If it’s missing, choose <b>+ → Gmail API → Add</b>.</li>
 <li>In Project Settings, add a script property named <b>RI_KEY</b>. Paste the key as its value. Save within 30 minutes.</li>
