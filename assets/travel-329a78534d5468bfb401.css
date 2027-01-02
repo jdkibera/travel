@@ -1313,8 +1313,8 @@ html[data-pointer] .atlas-pin:focus-visible:not(:hover) b,html[data-pointer] .at
 .plan-label .plan-closed{display:block}
 .plan-due{display:block;font:600 12px/1.4 system-ui,sans-serif;color:#7a4d08}
 /* Where a plan stands: each choice in the colour of its badge. */
-.edit-status{display:grid;gap:4px}.edit-status>span{font:500 13px/1.4 system-ui,sans-serif;color:var(--muted)}
-.edit-status .is-planned[aria-pressed=true]{background:#e2edf8;color:#215388}.edit-status .is-pending[aria-pressed=true]{background:#fbecc9;color:#7a4d08}.edit-status .is-booked[aria-pressed=true]{background:#e0f1e9;color:#12573f}
+.edit-status{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}.edit-status [hidden]{display:none}.edit-status>.booking-error{grid-column:1/-1}.booking-stands{max-width:430px;margin:12px 0}.edit-status>span{font:500 13px/1.4 system-ui,sans-serif;color:var(--muted)}
+.edit-status .is-plan[aria-pressed=true]{background:#e2edf8;color:#215388}.edit-status .is-pending[aria-pressed=true]{background:#fbecc9;color:#7a4d08}.edit-status :is(.is-booking,.is-booked)[aria-pressed=true]{background:#e0f1e9;color:#12573f}
 .edit-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.edit-more[hidden]{display:none}.edit-more label:first-child{grid-column:1/-1}
 .plan-facts{font:500 12.5px/1.45 var(--ui);color:#7a5a2c}
 .plan-window .plan-look{font:500 12.5px var(--ui);min-height:0;padding:2px 0;color:var(--sea);white-space:nowrap}
@@ -1942,7 +1942,8 @@ main:has(.date-row.has-sky){--strip:57px}
 .name-remove button{min-height:36px;padding:0;border:0;background:none;color:#a4391f;font:500 13px/1.4 system-ui,sans-serif;cursor:pointer}
 .name-remove .name-gone{padding:0 14px;border-radius:7px;background:#a4391f;color:#fff}
 /* Deleting asks one thing. The name and its buttons step aside. */
-.name-form.deleting>:is(input,.name-dates,.name-save,.name-close){display:none}
+.name-words{flex-basis:100%;text-align:left;font:400 13px/1.4 system-ui,sans-serif;color:#5d6b75}.name-line{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:8px 12px;border:1px solid #bdd0d6;border-radius:7px;font:400 16px/1.45 system-ui,sans-serif;color:var(--ink);resize:vertical}
+.name-form.deleting>:is(input,.name-dates,.name-words,.name-save,.name-close){display:none}
 .deleting{padding:20px 24px}.deleting .name-said{text-align:center}
 .deleting .name-remove{justify-content:center;gap:14px 20px;order:-1}
 .name-remove p{flex-basis:100%;margin:0;font:400 15px/1.5 system-ui,sans-serif;text-align:center;text-wrap:balance}.name-remove p strong{display:block;font-weight:600;font-size:17px}

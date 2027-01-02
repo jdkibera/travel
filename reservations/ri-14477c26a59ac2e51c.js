@@ -34,27 +34,49 @@ if(framed)addEventListener('message',e=>{
 });
 const noTrip=i=>!data.trips[(i.letter?i.data.trip:(ev(i)||i).data.trip)];
 const settled=new Set();
+// What an email cancelled has no line of its own. For a week its card stays, with Undo.
+const justCancelled=c=>c.auto&&c.card?.bookings.every(b=>b.change==='cancel')&&Date.now()-Date.parse(c.received)<7*864e5;
 const letterRow=c=>{
   // On a trip that exists, the email is named and dated by what is in it.
   const t=c.card,known=t&&data.trips[t.trip],inside=known?t.bookings.filter(b=>b.name):[],first=inside.map(b=>b.date).filter(Boolean).sort()[0];
   const name=t?inside.length?inside[0].name+(inside.length>1?' + '+(inside.length-1)+' more':''):known?.name||t.name:c.subject;
-  return {id:c.id,letter:c,state:c.state==='review'?'letter':'letter-'+c.state,archived:['approved','closed'].includes(c.state)&&!settled.has(c.id),reasons:[],files:c.files||[],
+  return {id:c.id,letter:c,state:c.state==='review'?'letter':'letter-'+c.state,archived:['approved','closed'].includes(c.state)&&!settled.has(c.id)&&!justCancelled(c)||Boolean(known&&c.plans?.length&&!c.dayless),reasons:[],files:c.files||[],
     data:{type:'inbox',name,trip:t?t.trip||c.made:'',provider:t?t.bookings.length+(t.bookings.length===1?' booking':' bookings')+' from '+(c.sender||'an email'):'From '+(c.sender||'an email'),date:first||t?.start||''}};
 };
-// A plan the family still has to book. It is the trip's own plan, shown here as well.
+// A plan the family still has to book, or one that came by email. It is the trip's own plan, shown here as well.
 const planRow=p=>({id:'plan-'+p.id,plan:p,state:'plan-pending',reasons:[],files:[],data:{...p,provider:''}});
+// A plan or a booking, and one tap to change it. Only a booking can be pending.
+const plannable=['Lodging','Restaurant','Activity','Tour','Concert','Theater'];
+const stands=now=>`<div class="stands" role="group" aria-label="Plan or booking">${['Plan','Booking'].map(s=>`<button type="button" class="is-${s.toLowerCase()}" data-do="stand/${s}" aria-pressed="${(s==='Plan')===(now==='Plan')}">${s}</button>`).join('')}</div>${now==='Plan'?'':`<div class="stands" role="group" aria-label="Status">${['Pending','Booked'].map(s=>`<button type="button" class="is-${s.toLowerCase()}" data-do="stand/${s}" aria-pressed="${s===now}">${s}</button>`).join('')}</div>`}`;
+async function stand(to){
+  const i=cur(),now=i.plan?i.plan.book?'Pending':'Plan':'Booked';
+  if(to===now||to==='Booking'&&now!=='Plan')return;
+  if(i.plan)return actPlan(to==='Plan'||to==='Pending'?{set:{book:to==='Pending'}}:{booked:true},{Booking:'A booking now.',Booked:'Booked.',Pending:'Pending, still to book.',Plan:'A plan now, nothing to book.'}[to],to==='Booking');
+  const box=node('detail'),buttons=[...box.querySelectorAll('.stands button')];
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    const {plan}=await api('unbook/'+encodeURIComponent(i.target),{book:to==='Pending'});tell('changed');tab='All';
+    await reload('plan-'+plan);bookingAddress(null,true);toast(to==='Pending'?'Pending. Tap Booked to bring the booking back.':'A plan now. Tap Booking to bring the booking back.');
+  }finally{buttons.forEach(b=>b.disabled=false)}
+}
 function planDetail(i){
   const p=i.plan;
-  return `<div class="line"><div class="tags">${status(i)}<small>On your plan, not booked yet</small></div></div>
-    <h2>${esc(p.name)}</h2><p>${esc(data.trips[p.trip]?.name||'')}</p>
+  return `<div class="line"><div class="tags">${status(i)}<small>${p.book?'On your plan, not booked yet':'On your plan, nothing to book'}</small></div>${i.email?btn('letter-reopen',i.email.letter.card.bookings.length>1?'Undo this email':'Undo','undo'):''}</div>
+    <h2>${esc(p.name)}</h2><p>${esc(data.trips[p.trip]?.name||'')}</p>${stands(p.book?'Pending':'Plan')}
     ${facts({date:p.date,start:p.start,endDate:p.endDate,end:p.end,reference:p.reference,phone:p.phone,email:p.email,address:p.address,note:p.note})}
-    <p class="error" role="alert"></p><div class="actions letter-actions">${btn('plan-book','Booked','primary')}${framed?btn('plan-edit','Edit'):''}${btn('plan-plan','Planned')}</div>`;
+    <p class="error" role="alert"></p>${framed?'<div class="actions letter-actions">'+btn('plan-edit','Edit')+'</div>':''}`;
 }
-async function actPlan(change,said){
-  const i=cur(),box=node('detail'),buttons=[...box.querySelectorAll('.actions button')],error=box.querySelector('.error');
+async function actPlan(change,said,gently=false){
+  const i=cur(),box=node('detail'),buttons=[...box.querySelectorAll('.actions button,.stands button')],error=box.querySelector('.error');
   buttons.forEach(b=>b.disabled=true);error.textContent='';
   try{
-    await api('plan',{scope:i.plan.trip,id:i.plan.id,...change});tell('changed');tab='All';
+    try{await api('plan',{scope:i.plan.trip,id:i.plan.id,...change})}
+    catch(err){
+      // Something a booking needs is missing, such as its time. It is a booking all the same, still pending.
+      if(!gently||err.status!==400)throw err;
+      await api('plan',{scope:i.plan.trip,id:i.plan.id,set:{book:true}});said='Pending. '+err.message+', then tap Booked.';
+    }
+    tell('changed');tab='All';
     await reload();const made=data.events.find(e=>e.data.plan===i.plan.id);selected=data.items.find(x=>made&&x.target===made.id)?.id||selected;draw();share();toast(said);
   }catch(err){error.textContent=err.message;buttons.forEach(b=>b.disabled=false)}
 }
@@ -128,13 +150,13 @@ function letterDetail(i){
   if(fixing===i.id)return letterFix(i);
   return `<div class="line"><div class="tags">${status(i)}<small>${esc(what)}</small></div></div>
     <h2>${esc(known?.name||t.name)}</h2><p>${esc(head)}</p>
-    ${c.doubts.length||t.sure<90?`<div class="note warning">${[t.sure<90?'I’m not sure about this trip. Check it before you approve.':'',...c.doubts].filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`:''}
-    <div class="actions letter-actions">${known&&t.status==='research'&&canPlan(t)?btn('letter-plan','Planned','primary').replace('<button',spots[i.id]?'<button':'<button disabled')+btn('letter-approve','Booked'):t.status==='cancelled'?btn('letter-approve','Cancel these','primary'):btn('letter-approve',t.bookings.length&&t.bookings.every(b=>b.change==='update')?'Update booking':'Booked','primary')+(canPlan(t)?btn('letter-plan','Pending'):'')}${btn('letter-fix','Fix')}${btn('letter-close','Dismiss','link')}</div><p class="error" role="alert"></p>
+    ${c.held||c.doubts.length||t.sure<70?`<div class="note warning">${[c.held||(t.sure<70?'I’m not sure about this trip. Check it before you approve.':''),...c.held.startsWith('I want to be sure')?[]:c.doubts].filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`:''}
+    <div class="actions letter-actions">${known&&t.status==='research'&&canPlan(t)?btn('letter-plan','Plan','primary').replace('<button',spots[i.id]?'<button':'<button disabled')+btn('letter-approve','Booking'):t.status==='cancelled'?btn('letter-approve','Cancel these','primary'):btn('letter-approve',t.bookings.length&&t.bookings.every(b=>b.change==='update')?'Update booking':'Booking','primary')+(canPlan(t)?btn('letter-plan',known?'Plan':'Pending'):'')}${btn('letter-fix','Fix')}${btn('letter-close','Dismiss','link')}</div><p class="error" role="alert"></p>
     ${t.bookings.map((b,n)=>letterBooking(b,isPlan(i)?spotChoice(i,n):'',t.status==='booked')).join('')||'<p>No bookings in this email.</p>'}
     ${t.open.length?`<div class="group"><h3>Good to know</h3><ul>${t.open.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${source}`;
 }
 // A plan can hold a stay, a meal or an activity. A new trip can plan anything.
-const canPlan=t=>t.status!=='cancelled'&&(!data.trips[t.trip]||t.bookings.length>0&&t.bookings.every(b=>b.change==='new'&&['Lodging','Restaurant','Activity','Tour','Concert','Theater'].includes(b.type)));
+const canPlan=t=>t.status!=='cancelled'&&(!data.trips[t.trip]||t.bookings.length>0&&t.bookings.every(b=>b.change==='new'&&plannable.includes(b.type)));
 const letterKinds=()=>Object.fromEntries(Object.keys(data.types).filter(k=>data.types[k].guide!=='Reference').map(k=>[k,k]));
 function letterFix(i){
   const t=i.letter.card,today=new Date().toISOString().slice(0,10);
@@ -156,12 +178,12 @@ function letterFix(i){
       ${b.payments.map((p,k)=>`<div class="full grid" data-payment="${k}">${input('amount',p.amount,'text',p.paid?'Paid':'To pay')}${input('date',p.date,'date',p.paid?'Paid on':'Due')}</div>`).join('')}
       ${b.deadlines.map((d,k)=>`<div class="full grid" data-deadline="${k}">${input('what',d.what,'text','Deadline')}${input('date',d.date,'date','Until')}</div>`).join('')}
     </div></fieldset>`).join('')}
-    <p class="error" role="alert"></p><div class="actions"><button class="primary" type="submit" value="booked">${t.status==='cancelled'?'Cancel these':'Booked'}</button>${canPlan(t)?'<button type="submit" value="research">Pending</button>':''}</div></form>`;
+    <p class="error" role="alert"></p><div class="actions"><button class="primary" type="submit" value="booked">${t.status==='cancelled'?'Cancel these':'Booking'}</button>${canPlan(t)?'<button type="submit" value="research">Plan</button>':''}</div></form>`;
 }
 function bindLetterFix(i){
   const form=node('letterFix');if(!form)return;
   const t=i.letter.card,trip=form.querySelector('[name=trip]');
-  trip.onchange=()=>{node('newTrip').hidden=Boolean(trip.value);};
+  (trip.onchange=()=>{node('newTrip').hidden=Boolean(trip.value);const plan=form.querySelector('[value=research]');if(plan)plan.textContent=trip.value?'Plan':'Pending';})(); // A new trip is booked or pending as a whole.
   for(const box of form.querySelectorAll('fieldset')){
     const change=box.querySelector('[name=change]'),which=box.querySelector('[name=existing]').closest('label');
     (change.onchange=()=>{which.hidden=change.value==='new';})();
@@ -196,7 +218,7 @@ async function actLetter(command,fields){
     if(command==='reopen'){settled.delete(i.id);if(['Archive','Pending'].includes(tab))tab='All';}else{settled.add(i.id);tab='All';}
     tell('changed');
     await reload(i.id);box.scrollTop=0;
-    toast({approve:fields?.status==='research'?(c.asked==='research'&&data.trips[fields.trip??t.trip]?'Added to your plan. Undo is on this card.':'Pending, not booked yet. Undo is on this card.'):'Booked. Undo is here.',book:'Booked. Undo is here.',close:'Closed. You can reopen it here.',reopen:'Back to review. Nothing from this card is booked.'}[command]);
+    toast({approve:fields?.status==='research'?(data.trips[fields.trip??t.trip]?'Added to your plan. Undo is here.':'Pending, not booked yet. Undo is on this card.'):'Booked. Undo is here.',book:'Booked. Undo is here.',close:'Closed. You can reopen it here.',reopen:'Back to review. Nothing from this card is booked.'}[command]);
   }catch(err){if(error)error.textContent=err.message;else toast(err.message);}
   finally{box.removeAttribute('aria-busy');buttons.forEach(b=>b.disabled=false);}
 }
@@ -276,7 +298,7 @@ node('pair').onclick=async()=>{
     const manifest=JSON.stringify(config,null,2);
     const alias='travel@'+account.email.split('@')[1];
     const filter='{to:'+alias+' deliveredto:'+alias+'} {'+roster.managers.map(s=>'from:'+s).join(' ')+'} -in:spam -in:trash -in:drafts';
-    const script=code.replace('__OWNER__',JSON.stringify(account.email)).replace('__QUERY__',JSON.stringify(filter)).replace('__API__',new URL(endpoint).origin);
+    const script=code.replace('__OWNER__',JSON.stringify(account.email)).replace('__QUERY__',JSON.stringify(filter)).replace('__PEOPLE__',JSON.stringify(roster.managers.map(s=>s.toLowerCase()))).replace('__API__',new URL(endpoint).origin);
     const pin=await api('pair');
     const sheet=node('instructions');sheet.replaceChildren();
     for(const [label,content] of [['appsscript.json',manifest],['Code.gs',script],['RI_KEY',pin.key]]){
@@ -291,8 +313,8 @@ node('setup').onclose=()=>{node('instructions').replaceChildren();node('pair').h
 window.addEventListener('pagehide',()=>lock('Sign in to Travel.'));
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 function status(i){
-  if(i.plan)return '<span class="pill wait">Pending</span>';
-  if(i.letter){const [label,style]={letter:['Review','wait'],'letter-waiting':['Waiting to be read',''],'letter-stuck':['Not read','wait'],'letter-approved':['Booked','good'],'letter-planned':[i.letter.asked==='research'&&i.letter.card?.trip?'Planned':'Pending','wait'],'letter-closed':['Dismissed','']}[i.state];return `<span class="pill ${style}">${label}</span>`;}
+  if(i.plan)return i.plan.book?'<span class="pill wait">Pending</span>':'<span class="pill plan">Plan</span>';
+  if(i.letter){const [label,style]={letter:['Review','wait'],'letter-waiting':['Waiting to be read',''],'letter-stuck':['Not read','wait'],'letter-approved':['Booked','good'],'letter-planned':i.letter.plans?.length?['Plan','plan']:['Pending','wait'],'letter-closed':['Dismissed','']}[i.state];return `<span class="pill ${style}">${label}</span>`;}
   if(i.resolution)return '<span class="pill">'+(i.resolution.outcome==='wontfix'?'Kept':'Resolved')+'</span>';
   if(i.state==='reminder')return '<span class="pill wait">Review</span>';
   if(i.state==='auto'&&i.data.familyEntry)return '<span class="pill good">Booked · Family email</span>';
@@ -303,7 +325,7 @@ function status(i){
 }
 const pastRank=b=>data.trips[b.trip]?.history?1:0;
 function visible(name){
-  if(name==='Pending')return visible('All').filter(i=>i.plan||i.state==='letter-planned'&&!(i.letter.asked==='research'&&i.letter.card?.trip));
+  if(name==='Pending')return visible('All').filter(i=>i.plan?.book||i.state==='letter-planned'&&!i.letter.plans?.length);
   if(name==='Review')return data.items.filter(i=>pending(i)&&inFocus(i)).sort((a,b)=>Number(!a.letter)-Number(!b.letter)||Number(a.state==='reminder')-Number(b.state==='reminder')||(a.data.date||'').localeCompare(b.data.date||''));
   if(name==='Booked')return data.events.filter(e=>loose?!data.trips[e.data.trip]:!!focusTrip&&e.data.trip===focusTrip).sort((a,b)=>pastRank(a.data)-pastRank(b.data)||(a.data.date+a.data.start).localeCompare(b.data.date+b.data.start)).map(e=>data.items.find(i=>i.target===e.id&&['auto','confirmed'].includes(i.state))).filter(Boolean);
   return data.items.filter(i=>inFocus(i)&&!i.inHistory&&!['history','earlier','unchanged'].includes(i.state)&&Boolean(i.archived)===(name==='Archive')).sort((a,b)=>Number(!a.letter)-Number(!b.letter)||Number(a.state==='reminder')-Number(b.state==='reminder')||pastRank(a.data)-pastRank(b.data));
@@ -622,7 +644,7 @@ async function saveEdit(){
 function controls(i,canUndo){
   if(i.resolution)return btn('restore','Reopen');
   if(i.archived)return btn('restore','Restore');
-  const undo=i.email?btn('letter-reopen',i.email.letter.card.bookings.length>1?'Undo this email':'Undo','undo'):canUndo?btn('undo',i.data.plan?'Not booked yet':'Undo','undo'):i.state==='undone'?btn('redo','Redo','primary'):'';
+  const undo=i.email?btn('letter-reopen',i.email.letter.card.bookings.length>1?'Undo this email':'Undo','undo'):canUndo&&!(i.data.plan&&plannable.includes(i.data.type))?btn('undo','Undo','undo'):i.state==='undone'?btn('redo','Redo','primary'):'';
   return '<div class="actions">'+(pending(i)?btn('wontfix','Keep','link'):(canEdit(i)&&editing!==i.id?btn('edit','Edit','link'):'')+btn('archive','Archive','link'))+undo+'</div>';
 }
 function detail(){
@@ -639,8 +661,9 @@ function detail(){
   const b=i.data,e=pending(i)||i.archived?null:ev(i),canUndo=['auto','confirmed','observed','cancelled','reference'].includes(i.state);
   const active=e&&['auto','confirmed'].includes(i.state);
   const address=b.type==='Flight'?'':addressText(active?e.data.manualAddress??b.manualAddress:b.manualAddress);
-  el.innerHTML=`<div class="line"><div class="tags">${status(i)}<small>${esc(({auto:'High confidence',review:'Needs review',unknown:'Unclassified',confirmed:'Confirmed by you'})[i.state]||'')}</small></div>${controls(i,canUndo)}</div>
+  el.innerHTML=`<div class="line"><div class="tags">${status(i)}<small>${esc(({auto:'High confidence',review:'Needs review',unknown:'Unclassified',confirmed:i.reasons[0]==='Added from your email'?'Added from your email':'Confirmed by you'})[i.state]||'')}</small></div>${controls(i,canUndo)}</div>
    <h2>${esc(b.name)}</h2><p>${[esc(b.provider),tripLabel(b),b.minutes?esc([Math.floor(b.minutes/60)?Math.floor(b.minutes/60)+'h':'',b.minutes%60?b.minutes%60+'m':''].filter(Boolean).join(' ')):''].filter(Boolean).join(' · ')}</p>
+   ${active&&editing!==i.id&&plannable.includes(b.type)&&data.trips[e.data.trip]&&!data.trips[e.data.trip].history?stands('Booked'):''}
    ${i.resolution?resultNote(i):i.archived?'<p class="note">Archived · Hidden from the inbox. Restore to manage this item.</p>':i.state==='undone'?'<p class="note">'+(i.previous?'The earlier booking is back in place.':'This item is back in Review.')+' Redo to reapply this decision, or edit the details below.</p>':e?.managed?'<p class="small">This booking sets the times shown on the trip.</p>':e?.guideMatch===true?'<p class="small">Times match the guide · Private copy</p>':e?.guideMatch===false?'<p class="note">Times differ from the guide. Check the latest notice.</p>':b.overlap?'<p class="note">A similar event is already in the guide. This copy stays in BookBot.</p>':''}
    ${pending(i)?review(i):editing===i.id&&canEdit(i)?editForm(e.data):active&&b.type==='Flight'?flight(e):facts({date:b.date,start:b.start,endDate:b.endDate,end:b.end,reference:b.reference,total:b.total,phone:b.phone,...b.details,address:address||b.details?.address,note:b.note})+pairs(dues(b))+(address?'':place(active?e.data.place:b.place,active?e.venue:null))}
    ${i.notices?historyPanel(i):i.files.length?`<div class="group"><h3>Documents</h3>${i.files.map(f=>btn('download/'+f.id, f.name+' · '+f.mode,'file')).join('')}</div>`:''}
@@ -699,8 +722,13 @@ async function reload(id){
   for(const i of data.items){const b=['auto','confirmed'].includes(i.state)&&booked.get(i.target);if(b)i.data={...i.data,...b}}
   data.items=[...(data.letters||[]).map(letterRow),...(data.plans||[]).map(planRow),...data.items];
   // An email that was just booked gives way to its booking, so one booking is one line. Undo moves along.
-  if(!loose)for(const card of data.items.filter(i=>i.letter?.state==='approved'&&settled.has(i.id))){
+  // So does an email that became plans: each plan is one line, and Undo is on it.
+  for(const i of data.items.filter(i=>i.plan?.letter)){i.email=data.items.find(c=>c.id===i.plan.letter);if(id===i.plan.letter){id=i.id;whole=true}}
+  if(!loose)for(const card of data.items.filter(i=>i.letter?.state==='approved'&&(settled.has(i.id)||i.letter.auto))){
     const made=data.items.filter(i=>!i.letter&&i.data.letter===card.letter.letter&&i.data.trip===card.data.trip&&['auto','confirmed'].includes(i.state)&&ev(i));
+    // Its booking stands as a plan now: that plan is its line.
+    const plan=data.items.find(i=>i.plan?.was===card.letter.letter);
+    if(!made.length&&plan){card.archived=true;if(id===card.id){id=plan.id;whole=true}}
     if(!made.length)continue;
     card.archived=true;
     for(const i of made)i.email=card;
@@ -739,8 +767,7 @@ async function find(web){
 async function onAction(command){
   const [op,k]=command.split('/');
   if(op==='letter-approve')await actLetter('approve',cur().letter.card.status==='research'?{status:'booked'}:undefined);
-  if(op==='plan-book')await actPlan({booked:true},'Booked.');
-  if(op==='plan-plan')await actPlan({set:{book:false}},'Planned, nothing to book.');
+  if(op==='stand')await stand(k);
   if(op==='plan-edit')tell('plan',{id:cur().plan.id});
   if(op==='letter-plan')await actLetter('approve',{status:'research'});
   if(op==='letter-book')await actLetter('book');

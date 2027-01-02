@@ -610,7 +610,7 @@ function eventAtlas(points, onSelect, area, route=false, day=null) {
 function eventBadge(e) {
   // Pending is a plan somebody still has to book.
   const status=e.status==='Planned'&&e.book?'Pending':e.status;
-  return attr(el('span','event-status',status),{'data-status':status});
+  return attr(el('span','event-status',status==='Planned'?'Plan':status),{'data-status':status});
 }
 // How a plan ends on a later day.
 const endWord=e=>e.type==='Lodging'?'Check out ':/rental/i.test(e.kind)?'Return ':e.type==='Transportation'?'Arrive ':'Until ';
@@ -1521,15 +1521,22 @@ const homeTitle=document.title;
 // Every address opens this page. An old address of the Booking page leads to the trip, with its bookings open.
 const oldDesk=location.pathname.match(/^\/travel\/reservations\/((?:booking|review)\/[1-9]\d*|[a-z0-9-]+)\/?$/);
 if(oldDesk)location.replace(oldDesk[1].includes('/')?'/travel/#booking='+encodeURIComponent(oldDesk[1]):'/travel/'+oldDesk[1]+'/#booking');
-const askedFor=location.hash.match(/^#(settings|booking)(?:=(.+))?$/);
+const askedFor=location.hash.match(/^#(settings|booking|plan)(?:=(.+))?$/);
 if(askedFor)history.replaceState(history.state,'',location.pathname+location.search);
-// Settings, the bookings of a trip, or one booking, as an old link asks for.
+// Settings, the bookings of a trip, one booking or one plan, as a link in an email asks for.
 async function openAsked(){
   if(!askedFor||!account.manager)return;
   const [,what,raw]=askedFor,id=raw?decodeURIComponent(raw):'',path=/^(booking|review)\/[1-9]\d*$/.test(id)?'/travel/reservations/'+id+'/':'';
   if(what==='settings')return settingsWindow(null);
+  if(what==='plan'){
+    const e=activeReview?.source.agenda.find(x=>x.id===id);
+    if(e&&e.status!=='Booked'&&planOn())return editPlan(e);
+  }
   if(requested!=='*'){
     await bookingsIn.catch(()=>{});
+    // A plan that was booked since opens as that booking.
+    const booked=what==='plan'&&[...matchedBookings.values()].find(r=>(r.rows||[r.row]).includes(id));
+    if(booked)return openDesk({trip:tripHere(),name:activeReview?.data?.title||'',record:booked},null);
     return openDesk({trip:tripHere(),name:activeReview?.data?.title||'',path,record:[...matchedBookings.values()].find(r=>path&&r.path===path)||null},null);
   }
   const home=(await allTrips()).find(r=>r.t.entries?.some(e=>e.id===id||path&&e.path===path)),entry=home?.t.entries.find(e=>e.id===id||path&&e.path===path);
@@ -2260,8 +2267,9 @@ function renameTool(key,source,signal) {
     const name=attr(el('input'),{maxlength:80,'aria-label':'Trip name',autocomplete:'off',enterkeyhint:'done'}),go=attr(button('name-save','Save',()=>{}),{type:'submit'}),said=attr(el('span','name-said'),{role:'alert'});
     name.value=source.title;
     // A coming trip can also get a new first and last day.
-    const was=[source.days[0]?.date||'',source.days.at(-1)?.date||''],dates=was.map((v,i)=>{const n=attr(el('input'),{type:'date','aria-label':i?'Last day':'First day'});n.value=v;return n}),span=planOn()?el('div','name-dates',dates[0],el('span','','to'),dates[1]):null;
-    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),span,said,remover());
+    const was=[source.days[0]?.date||'',source.days.at(-1)?.date||''],dates=was.map((v,i)=>{const n=attr(el('input'),{type:'date','aria-label':i?'Last day':'First day'});n.value=v;return n}),line=attr(el('textarea','name-line'),{maxlength:300,rows:3,'aria-label':'Opening line',placeholder:'Opening line'}),own=source.opening==='own'?source.intro:'',words=el('label','name-words',el('span','','Opening line'),line),span=planOn()?el('div','name-dates',dates[0],el('span','','to'),dates[1]):null;
+    const close=()=>{form.remove();title.hidden=false;open.focus()},form=el('form','name-form',name,go,crossButton('name-close','Keep the name',close),span,words,said,remover());
+    line.value=source.intro||'';
     form.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
     form.addEventListener('submit',async e=>{
       e.preventDefault();
@@ -2269,11 +2277,13 @@ function renameTool(key,source,signal) {
       if(go.disabled)return;
       const now=dates.map(n=>n.value),moved=!!span&&now.join()!==was.join();
       if(!/\p{L}/u.test(value))return name.focus();
-      if(value===source.title&&!moved)return close();
+      const told=line.value.trim().replace(/\s+/g,' '),retold=told!==(source.intro||'');
+      if(value===source.title&&!moved&&!retold)return close();
       go.disabled=true;said.textContent='';
       try{
         if(moved)await accessRequest('ri/dates',{key,start:now[0],end:now[1],before:was},signal);
         if(moved){was.splice(0,2,...now);menuTrips=null}
+        if(retold)await accessRequest('ri/opening',{key,line:told,before:own},signal);
         if(value!==source.title)await accessRequest('ri/rename',{key,name:value,before:source.named||''},signal);
         if(signal.aborted)return;
         menuTrips=null;navigate(new URL(location.pathname,location.origin),false);
@@ -2988,7 +2998,7 @@ function showDesk({path='',trip='',name='',mode='trip',record=null,emails=0},ope
   const whole=(start,from)=>{host.classList.add('full-list');if(frame){slide(true);frame.contentWindow.postMessage({desk:start,path:from||''},location.origin)}else slide(true,start,from)};
   function draw(next){
     at=next;
-    card.replaceChildren(...bookingCard(at,{change:()=>whole('fix',at.path),saved:()=>{changed=true;draw(at)}}));
+    card.replaceChildren(...bookingCard(at,{change:()=>whole('fix',at.path),saved:()=>{changed=true;draw(at)},left:()=>{changed=true;host.close()}}));
     card.scrollTop=0;
   }
   const hear=e=>{
@@ -3036,7 +3046,7 @@ function copyButton(what,label){
   return el('span','booking-copier',copy,said);
 }
 // What someone needs at a counter comes first. Each part copies with one tap.
-function bookingCard(record,{change,saved}){
+function bookingCard(record,{change,saved,left}){
   const {data:b,connection:c}=record,live=record.live&&!record.live.stale?record.live:{},info=b.details||{},out=[];
   const join=(...a)=>a.filter(Boolean).join(' · ');
   const longDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}):'';
@@ -3044,6 +3054,20 @@ function bookingCard(record,{change,saved}){
   const same=(x,y)=>String(x||'').trim().toLowerCase()===String(y||'').trim().toLowerCase();
   out.push(el('div','booking-title',el('h3','',b.name),copyButton(b.name,'name')),
     el('p','booking-sub',join(b.type,!same(b.provider,b.name)&&b.provider,b.minutes&&c?bookTime(b.minutes):'')));
+  // Booked by mistake: one tap makes it a plan. The booking is kept whole, and comes back when the plan is booked.
+  if(['Lodging','Restaurant','Activity','Tour','Concert','Theater'].includes(b.type)&&planOn()){
+    const said=attr(el('span','booking-error'),{role:'alert'}),pick=(s,on)=>attr(button('is-'+s.toLowerCase(),s,async()=>{
+      if(on)return;
+      for(const n of states)n.disabled=true;said.textContent='';
+      try{await accessRequest('ri/unbook/'+encodeURIComponent(record.id),{book:s==='Pending'},guideLife.signal);left()}
+      catch(error){
+        if(guideLife.signal.aborted)return;
+        if([401,403].includes(error.status))return invalidate();
+        for(const n of states)n.disabled=false;said.textContent=error.said||'That didn’t save. Try again.';
+      }
+    }),{'aria-pressed':String(on)}),kinds=[pick('Plan',false),pick('Booking',true)],ways=[pick('Pending',false),pick('Booked',true)],states=[...kinds,...ways];
+    out.push(el('div','edit-status booking-stands',attr(el('div','edit-parts',kinds),{role:'group','aria-label':'Plan or booking'}),attr(el('div','edit-parts',ways),{role:'group','aria-label':'Status'}),said));
+  }
   // Codes. A missing one is said out loud and can be typed in here.
   const facts=el('div','booking-key'),codes=String(b.reference||'').split(/\s*[,;]\s*|\s+·\s+/).filter(Boolean),mine=record.added||[];
   const labels={reference:'Reference',phone:'Phone',email:'Email'};
@@ -3702,7 +3726,7 @@ function copyEvent(e,day) {
   const links=[...row.querySelectorAll('.references a[href]')].map(a=>({text:a.textContent.trim(),url:a.href}))
     .filter(a=>a.url.startsWith('https://')&&!privateLink.test(a.url)&&!a.url.startsWith(location.origin+'/'));
   const node=inked('div','margin:0 0 14px;line-height:1.55;',
-    inked('span',paper.sans+'font-size:10px;letter-spacing:.07em;text-transform:uppercase;border-radius:3px;padding:3px 6px;'+(paper.badge[e.status]||''),e.status),'\u00a0 ',
+    inked('span',paper.sans+'font-size:10px;letter-spacing:.07em;text-transform:uppercase;border-radius:3px;padding:3px 6px;'+(paper.badge[e.status]||''),e.status==='Planned'?'Plan':e.status),'\u00a0 ',
     time?inked('span',paper.serif+'font-size:14px;color:#5d676d;',time+'\u00a0 '):null,
     inked('strong',paper.serif+'font-size:17px;font-weight:600;color:#25303a;',e.name),
     notes.map(text=>inked('div',paper.serif+'font-size:15px;color:#33404a;white-space:pre-line;margin-top:3px;',text)),
@@ -3886,7 +3910,7 @@ function storyView(data,record) {
   const miles=record.routes.reduce((n,r)=>n+r.miles,0),facts=[data.dates.split(' · ').at(-1),record.photos.length?photoCount(record.photos):'',miles?Math.round(miles).toLocaleString('en-US')+' miles recorded':''].filter(Boolean);
   // A count of flights and meals is no opening line. Words somebody wrote are.
   const dek=(data.intro||'').split(/(?<=[.!?])\s+/).filter(s=>!/^(?:the|this) (?:record|itinerary)\b/i.test(s)).join(' ');
-  root.append(el('header','story-top',dek&&!/\b(?:flights?|meals?|activit(?:y|ies))\b/i.test(dek)?el('p','story-dek',dek):null,el('p','story-facts',facts.join(' · '))));
+  root.append(el('header','story-top',data.opening?el('p','story-dek',data.intro):dek&&!/\b(?:flights?|meals?|activit(?:y|ies))\b/i.test(dek)?el('p','story-dek',dek):null,el('p','story-facts',facts.join(' · '))));
   let title='',opened=false,side=false,turn=0;
   for(const day of days) {
     const photos=record.photos.filter(p=>p.date===day.date),routes=record.routes.filter(r=>r.date===day.date),parts=dayParts(day,routes,photos);
@@ -4090,11 +4114,12 @@ function planEditor({row,scope,days,look,save,done}) {
   const tabNow=()=>Object.keys(planGroups).find(k=>planGroups[k].includes(sort.value)),stay=()=>fresh?tabNow()==='stay':row.type==='Lodging'||row.tab==='stay';
   const reference=input(first.reference,{maxlength:80}),phone=input(first.phone,{type:'tel',maxlength:40}),email=input(first.email,{type:'email',maxlength:120}),until=el('select');
   until.append(new Option('Pick a day',''),...days.map(d=>new Option(formatDay(d),d)));until.value=!fresh&&row.endDate>first.day?row.endDate:'';
-  let stands=first.book?'Pending':'Planned';
-  const states=['Planned','Pending','Booked'].map(s=>button('is-'+s.toLowerCase(),s,()=>{stands=s;show_()}));
+  // A plan or a booking. Only a booking can be pending.
+  let stands=first.book?'Pending':'Plan';
+  const pick=s=>button('is-'+s.toLowerCase(),s,()=>{if(s!=='Booking'||stands==='Plan')stands=s==='Booking'?'Booked':s;show_()}),kinds=['Plan','Booking'].map(pick),states=['Pending','Booked'].map(pick),ways=attr(el('div','edit-parts',states),{role:'group','aria-label':'Status'});
   const more=el('div','edit-more',el('label','','Confirmation code',reference),el('label','','Phone',phone),el('label','','Email',email),el('label','edit-until','Check out',until));
   sort.addEventListener('change',()=>show_());
-  const show_=()=>{for(const n of states)n.setAttribute('aria-pressed',String(n.textContent===stands));show(more,stands!=='Planned');show(until.parentNode,stay());heading.textContent=(fresh?'Add ':'Edit ')+(stands==='Planned'?fresh?'to '+formatDay(row.day):'plan':'booking')};
+  const show_=()=>{for(const n of kinds)n.setAttribute('aria-pressed',String((n.textContent==='Plan')===(stands==='Plan')));for(const n of states)n.setAttribute('aria-pressed',String(n.textContent===stands));show(ways,stands!=='Plan');show(more,stands!=='Plan');show(until.parentNode,stay());heading.textContent=(fresh?'Add ':'Edit ')+(stands==='Plan'?fresh?'to '+formatDay(row.day):'plan':'booking')};
   const heading=attr(el('h2'),{id:'edit-heading'});
   day.append(new Option('No day yet',''),...days.map(d=>new Option(formatDay(d),d)));day.value=row.day||'';
   // The part of the day, for a plan without an hour. An hour decides the part by itself.
@@ -4142,7 +4167,7 @@ function planEditor({row,scope,days,look,save,done}) {
       drop.disabled=go.disabled=false;said.textContent=error.status===409?'This is booked now. Change it in Booking.':'That didn’t save. Try again.';
     }
   });
-  const form=el('form','edit-form',fresh?el('div','edit-where',el('label','','Name',name),look?find:null):el('label','','Name',name),fresh?found:null,fresh?el('label','','Type',sort):null,el('div','edit-status',el('span','','Status'),attr(el('div','edit-parts',states),{role:'group','aria-label':'Status'})),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
+  const form=el('form','edit-form',fresh?el('div','edit-where',el('label','','Name',name),look?find:null):el('label','','Name',name),fresh?found:null,fresh?el('label','','Type',sort):null,el('div','edit-status',attr(el('div','edit-parts',kinds),{role:'group','aria-label':'Plan or booking'}),ways),el('div','edit-when',el('label','','Day',day),attr(el('div','edit-parts',picks.map(([,node])=>node)),{role:'group','aria-label':'Part of the day'}),el('label','','Start',start),el('label','','End',end)),
     fresh?el('label','','Address',address):el('div','edit-where',el('label','','Address',address),look?find:null),fresh?null:found,more,el('label','','Notes',notes),el('div','edit-go',fresh?el('span'):drop,said,go));
   // The form explains itself. Safari's own check can refuse a form whose boxes are all fine.
   form.noValidate=true;show_();
@@ -4150,7 +4175,7 @@ function planEditor({row,scope,days,look,save,done}) {
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(go.disabled)return;
-    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim(),book:stands!=='Planned',...Object.fromEntries(Object.entries({reference,phone,email}).map(([k,n])=>[k,n.value.trim().replace(/\s+/g,' ')]))};
+    const now={name:name.value.trim().replace(/\s+/g,' '),day:day.value,start:day.value?start.value:first.start,end:day.value?end.value:first.end,address:address.value.trim(),notes:notes.value.trim(),book:stands!=='Plan',...Object.fromEntries(Object.entries({reference,phone,email}).map(([k,n])=>[k,n.value.trim().replace(/\s+/g,' ')]))};
     if(!/\p{L}/u.test(now.name)){said.textContent='Type a name.';name.focus();return}
     if(now.day&&now.end&&!now.start){said.textContent='Give it a start time too.';start.focus();return}
     if(now.day&&!(row.endDate>row.date)&&now.end&&now.end<=now.start){said.textContent='The end is before the start.';end.focus();return}
